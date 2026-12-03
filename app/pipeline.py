@@ -981,7 +981,15 @@ def _execute_api(op, params, settings, job_id=None):
         settings = dict(settings, api_provider="plus", mode="api")
         params = dict(params, _compact=True)   # 쓰담 AI는 작은 모델: 짧은 요청문으로
     import cloudai
-    p = build_prompt(op, params)
+    if op == "draft":
+        import privacy_review
+        preview, checked = privacy_review.draft_preview(params, params.get("_reviewed_ai"))
+        if preview is not None:
+            raise ValueError("기록이 바뀌었거나 전송을 확인하지 않았어요. 초안 만들기를 다시 눌러 전송 내용을 확인해 주세요.")
+        p = checked["_reviewed_ai"]
+        params["_sources"] = checked["_sources"]
+    else:
+        p = build_prompt(op, params)
     if op == "transcribe":   # 녹음 파일 받아쓰기는 Gemini만 (고른 외부 AI와 상관없이 Gemini 키 필요)
         key = (settings.get("gemini_api_key") or "").strip()
         if not key:
@@ -1027,7 +1035,7 @@ def _execute_api(op, params, settings, job_id=None):
         deep = False
         text = cloudai.generate(settings, p["prompt"], system=p.get("system"), json_mode=p.get("json", False),
                                 temperature=0.2 if op == "segment" else 0.6, on_model_change=on_model,
-                                deep=deep, cache=op == "draft")
+                                deep=deep, cache=op == "draft", reviewed=op == "draft")
         if op == "draft" and prov != "plus":   # 쓰담 AI 초안은 한 번으로 끝낸다 (짧다고 한 번 더 부르지 않는다)
             text = _expand_if_short(text, params, settings, lambda pr: cloudai.generate(
                 settings, pr, system=p.get("system"), temperature=0.6, on_model_change=on_model, deep=deep))

@@ -994,7 +994,14 @@ def ai_run(h, q, b):
         # 쓸 AI가 없으면 오류 대신: 프롬프트를 복사해서 ChatGPT·Gemini 앱에 붙여넣기
         p = pipeline.build_prompt(op, params)
         return {"manual": True, "prompt": p["prompt"], "has_audio": bool(p.get("audio_path")), "sources": params.get("_sources", [])}
-    pipeline.build_prompt(op, params)  # 사전 검증(관찰기록 없음 등)
+    if op == "draft":
+        import privacy_review
+        preview, reviewed = privacy_review.draft_preview(params, b.get("review"))
+        if preview is not None:
+            return {"review": preview}
+        params = reviewed
+    else:
+        pipeline.build_prompt(op, params)
     labels = {"transcribe": "전사", "segment": "학생별 분리", "draft": "세특 초안", "shorten": "초안 줄이기"}
     jid = pipeline.enqueue(op, params, "%s %s" % (labels.get(op, op), b.get("label", "")))
     return {"ok": True, "job_id": jid}
@@ -1140,24 +1147,28 @@ def drafts_batch(h, q, b):
     settings = db.get_settings()
     if pipeline.draft_engine(settings) != "gemini":
         raise ApiError("AI가 연결돼 있지 않아요. '반 전체 프롬프트 복사'로 ChatGPT·Gemini 앱에서 만들 수 있어요.")
+    import privacy_review
     conn = db.connect()
-    c = db.row(conn, "SELECT * FROM classes WHERE id=?", (int(b["class_id"]),))
-    kind = c.get("kind") or "교과"
-    area = b.get("area") or db.areas_for_kind(kind)[0]["id"]
-    students = db.rows(conn, "SELECT id, name, number FROM students WHERE class_id=? ORDER BY number", (c["id"],))
-    targets = []
-    for st in students:
-        notes = db.rows(conn, "SELECT area FROM notes WHERE student_id=? AND use_in_draft=1", (st["id"],))
-        if not any(db.note_in_area(n, kind, area) for n in notes):
-            continue
-        if b.get("only_missing") and db.row(conn, "SELECT id FROM drafts WHERE student_id=? AND area=?", (st["id"], area)):
-            continue
-        targets.append(st)
-    conn.close()
-    for st in targets:
-        pipeline.enqueue("draft", {"student_id": st["id"], "area": area},
-                         "%s 초안 %s번 %s" % (db.area_name(area), st["number"], st["name"]))
-    return {"ok": True, "count": len(targets)}
+    try:
+        _, area, targets = _batch_targets(conn, b["class_id"], b.get("area"), b.get("only_missing"))
+    finally:
+        conn.close()
+    reviews = b.get("reviews") if isinstance(b.get("reviews"), dict) else {}
+    prepared, cards = [], []
+    for student, _, __ in targets:
+        sid = student["id"]
+        submitted = reviews.get(str(sid))
+        preview, reviewed = privacy_review.draft_preview({"student_id": sid, "area": area}, submitted)
+        cards.append({"id": sid, "number": student["number"], "review": preview or reviewed["_reviewed_ai"]})
+        prepared.append(reviewed)
+    if not targets:
+        raise ApiError("초안을 만들 학생이 없어요.")
+    if not reviews or set(reviews) != {str(c["id"]) for c in cards} or any(p is None for p in prepared):
+        return {"reviews": cards}
+    for reviewed in prepared:
+        pipeline.enqueue("draft", reviewed, "%s 초안" % db.area_name(area))
+    return {"ok": True, "count": len(prepared)}
+
 
 
 @route("GET", "/api/jobs")

@@ -219,6 +219,12 @@ async function runAI(op, params, label, onDone, opts) {
     }
     toast(e.message, true); return;
   }
+  if (res.review) {
+    return showAIReview([{id: 'single', review: res.review}], async reviews => {
+      const r = await api('/api/ai/run', {op, params, label: label || '', review: reviews.single}, {silent: true});
+      return r.review ? {reviews: [{id: 'single', review: r.review}]} : r;
+    }, 'AI 초안을 만들고 있어요');
+  }
   if (res.manual) { if (res.note) toast(res.note, true); return showManual(op, { ...params, _sources: res.sources || [] }, res, onDone); }
   if (res.local) {   // 줄이기: AI 없이 문장 단위로 끝남
     toast(res.unchanged ? `이미 ${res.limit.toLocaleString()}바이트 이내예요`
@@ -228,6 +234,49 @@ async function runAI(op, params, label, onDone, opts) {
   }
   toast('AI 작업을 시작했습니다. 오른쪽 아래에서 진행 상황을 볼 수 있어요.');
   pollJobs(true);
+}
+
+function showAIReview(cards, submit, message, updated = false) {
+  const multi = cards.length > 1 || cards[0].id !== 'single';
+  modal(`
+    <h2>AI에 보내기 전 확인</h2>
+    <p class="info-box">아래 내용만 서리아트를 거쳐 외부 AI로 보내요. 명단에 등록된 이름·별명과 감지한 연락처는 가렸어요. <b>명단 밖 이름, 학교나 주소 등 알아볼 수 있는 정보는 직접 지워 주세요.</b> 여기서 지워도 저장된 관찰 원문은 바뀌지 않아요.</p>
+    ${updated ? '<p role="status">기록이 바뀌었거나 가릴 정보가 더 발견됐어요. 내용을 다시 확인해 주세요.</p>' : ''}
+    ${multi ? `<p>학생 ${cards.length}명 · 각 학생의 요청문을 열어서 확인하세요.</p>` : ''}
+    <div style="max-height:48vh;overflow:auto">
+      ${cards.map(({number, review}, i) => `
+        <details ${i === 0 ? 'open' : ''} style="margin-bottom:12px">
+          <summary>${multi ? esc(number == null || number === '' ? (i + 1) + '번째 학생' : number + '번 학생') : '전송할 요청문'}</summary>
+          <textarea data-ai-text="${i}" aria-label="전송할 요청문" rows="8" style="width:100%" spellcheck="false">${esc(review.prompt)}</textarea>
+          <details><summary>작성 지침 확인</summary>
+            <textarea data-ai-guide="${i}" aria-label="전송할 작성 지침" rows="4" style="width:100%" spellcheck="false">${esc(review.system)}</textarea>
+          </details>
+        </details>`).join('')}
+    </div>
+    <p id="ai-review-error" role="alert" class="small"></p>
+    <div class="modal-actions"><button id="ai-review-cancel">취소</button><button class="primary" id="ai-review-send">확인하고 AI로 보내기</button></div>`, box => {
+    const send = $('#ai-review-send', box);
+    $('#ai-review-cancel', box).onclick = closeModal;
+    send.onclick = async () => {
+      send.disabled = true;
+      const reviews = Object.fromEntries(cards.map(({id, review}, i) => [id, {
+        version: review.version,
+        prompt: $('[data-ai-text="' + i + '"]', box).value,
+        system: $('[data-ai-guide="' + i + '"]', box).value,
+      }]));
+      try {
+        const r = await submit(reviews);
+        if (!box.contains(send)) return;
+        if (r.reviews) return showAIReview(r.reviews, submit, message, true);
+        if (!r.ok) throw Error('전송을 시작하지 못했어요. 다시 시도해 주세요.');
+        closeModal(); toast(message); pollJobs(true);
+      } catch (e) {
+        if (!box.contains(send)) return;
+        $('#ai-review-error', box).textContent = e.message;
+        send.disabled = false;
+      }
+    };
+  });
 }
 
 function showManual(op, params, res, onDone) {
@@ -242,7 +291,8 @@ function showManual(op, params, res, onDone) {
       <li>AI의 답변 전체를 복사해서 아래 <b>결과 붙여넣기</b> 칸에 넣고 <b>적용</b></li>
     </ol></div>
     <div class="section-title" style="margin-top:14px"><h3>프롬프트</h3><button class="primary sm" id="m-copy">프롬프트 복사</button></div>
-    <textarea class="prompt-box" readonly>${esc(res.prompt)}</textarea>
+    <p class="small muted">외부 서비스에 붙여넣기 전에 이름·연락처처럼 개인을 알아볼 수 있는 정보를 지워 주세요. 원래 기록은 바뀌지 않아요.</p>
+    <textarea class="prompt-box" id="m-prompt" aria-label="복사할 요청문">${esc(res.prompt)}</textarea>
     <h3 style="margin-top:14px">결과 붙여넣기</h3>
     <textarea id="m-result" rows="9" placeholder="AI 답변을 여기에 붙여넣으세요"></textarea>
     <p id="m-result-count" class="counter"></p>
@@ -252,7 +302,7 @@ function showManual(op, params, res, onDone) {
       <button class="primary" id="m-apply">적용</button>
     </div>`, box => {
     $('#m-result', box).oninput = e => { $('#m-result-count', box).textContent = `${e.target.value.length}자 · ${neisBytes(e.target.value)}바이트`; };
-    $('#m-copy', box).onclick = () => copyText(res.prompt);
+    $('#m-copy', box).onclick = () => copyText($('#m-prompt', box).value);
     $('#m-cancel', box).onclick = closeModal;
     if ($('#m-reveal', box)) $('#m-reveal', box).onclick = () => api('/api/recordings/reveal', { id: params.recording_id });
     $('#m-apply', box).onclick = async () => {
@@ -1447,7 +1497,7 @@ async function viewStudent(id, areaParam) {
     ${multi ? `<div class="tabs">${areas.map(a => `<button class="${a.id === area.id ? 'on' : ''}" data-area="${a.id}">${esc(a.name)} <span class="muted small">${d.notes.filter(n => n.area_eff === a.id).length}</span></button>`).join('')}</div>` : ''}
     <div class="split">
       <div class="card">
-        <div class="section-title"><h2>${multi ? esc(area.name) + ' ' : ''}관찰기록 ${notesInArea.length}건</h2><span><button class="sm" id="n-copy" title="Gemini·ChatGPT에 붙여넣을 수 있게 복사">관찰기록 복사</button> <button class="sm" id="n-add">+ 직접 추가</button></span></div>
+        <div class="section-title"><h2>${multi ? esc(area.name) + ' ' : ''}관찰기록 ${notesInArea.length}건</h2><span><button class="sm" id="n-copy" title="관찰기록을 확인하고 복사">관찰기록 복사</button> <button class="sm" id="n-add">+ 직접 추가</button></span></div>
         ${notesInArea.length ? '' : `<p class="muted">이 영역의 기록이 없습니다. 녹음을 올리거나 직접 추가하세요.${multi ? ' 다른 영역 기록은 수정 → 기재 영역에서 옮길 수 있습니다.' : ''}</p>`}
         ${notesInArea.map(n => `<div class="note ${n.use_in_draft ? '' : 'off'}" data-note="${n.id}">
           <div class="meta">${esc(n.date || '')} ${kindBadge(n.kind)} <span class="badge">${esc(n.category || '기타')}</span>
@@ -1538,7 +1588,16 @@ async function viewStudent(id, areaParam) {
   };
   $('#st-edit').onclick = () => editStudentModal(s, reload);
   $('#n-add').onclick = () => editNoteModal({ date: today(), kind: '수업', category: '', content: '', use_in_draft: 1, student_id: s.id, area: multi ? area.id : '' }, reload, s.id, areas);
-  $('#n-copy').onclick = async () => { const t = await api(`/api/students/${s.id}/notes_text?area=${area.id}`); copyText(t.text); };
+  $('#n-copy').onclick = async () => {
+    const t = await api(`/api/students/${s.id}/notes_text?area=${area.id}`);
+    modal(`<h2>복사할 관찰기록 확인</h2>
+      <p class="info-box">외부 앱에 붙여넣을 때는 이름·연락처처럼 개인을 알아볼 수 있는 정보를 지워 주세요. 저장된 원문은 바뀌지 않아요.</p>
+      <textarea id="note-copy-text" aria-label="복사할 관찰기록" rows="12" style="width:100%">${esc(t.text)}</textarea>
+      <div class="modal-actions"><button id="note-copy-cancel">취소</button><button class="primary" id="note-copy-confirm">확인하고 복사</button></div>`, box => {
+      $('#note-copy-cancel', box).onclick = closeModal;
+      $('#note-copy-confirm', box).onclick = () => copyText($('#note-copy-text', box).value);
+    });
+  };
   $$('[data-note]').forEach(el => {
     const n = d.notes.find(x => x.id === +el.dataset.note);
     $('.n-edit', el).onclick = () => editNoteModal(n, reload, s.id, areas);
@@ -1714,17 +1773,21 @@ async function viewDrafts(classId, areaParam) {
   $$('[data-area]').forEach(b => b.onclick = () => { location.hash = `#/drafts/${c.id}/${b.dataset.area}`; });
   $('#dc').onchange = e => { location.hash = '#/drafts/' + e.target.value; };
   const batch = async onlyMissing => {
-    const n = onlyMissing ? missing : withNotes;
-    if (!confirmBox(`${n}명의 '${area.name}' 초안을 AI로 생성합니다. 플러스 클라우드 AI로 관찰 내용이 전송되며 몇 분 걸릴 수 있습니다. 진행할까요?`)) return;
-    const r = await api('/api/drafts/batch', { class_id: c.id, only_missing: onlyMissing, area: area.id });
-    toast(`${r.count}명 초안 생성을 대기열에 넣었습니다`); pollJobs(true);
+    const body = {class_id: c.id, only_missing: onlyMissing, area: area.id};
+    const r = await api('/api/drafts/batch', body);
+    if (r.reviews) showAIReview(r.reviews, reviews => api('/api/drafts/batch', {...body, reviews}, {silent:true}), '학생별 초안을 만들고 있어요');
   };
   if ($('#g-missing')) $('#g-missing').onclick = () => batch(true);
   if ($('#g-all')) $('#g-all').onclick = () => batch(false);
   if ($('#g-prompt')) $('#g-prompt').onclick = async () => {
-    const r = await api('/api/drafts/batch_prompt', { class_id: c.id, area: area.id, only_missing: missing > 0 });
-    copyText(r.prompt);
-    toast(`${r.count}명 프롬프트를 복사했어요 ✓ ChatGPT·Gemini 앱에 붙여넣으세요`);
+    const r = await api('/api/drafts/batch_prompt', {class_id: c.id, area: area.id, only_missing: missing > 0});
+    modal(`<h2>반 전체 요청문 확인</h2>
+      <p class="info-box">외부 AI에 붙여넣기 전에 이름·연락처처럼 학생을 알아볼 수 있는 정보를 지워 주세요. 구분하기 위해 학생 번호는 유지할 수 있어요. 쓰담이 직접 전송하지 않아요.</p>
+      <textarea id="batch-copy-text" aria-label="복사할 반 전체 요청문" rows="12" style="width:100%">${esc(r.prompt)}</textarea>
+      <div class="modal-actions"><button id="batch-copy-cancel">취소</button><button class="primary" id="batch-copy-confirm">확인하고 복사</button></div>`, box => {
+      $('#batch-copy-cancel', box).onclick = closeModal;
+      $('#batch-copy-confirm', box).onclick = () => copyText($('#batch-copy-text', box).value);
+    });
   };
   $('#g-paste').onclick = () => externalDraftReview(c.id, area.id);
   $('#x-copy').onclick = async () => { const t = await api('/api/export/table?class_id=' + c.id); copyText(t.tsv); };
@@ -2608,7 +2671,7 @@ async function viewPrompts() {
     <div class="page-head"><div><h1>프롬프트 안내</h1><div class="muted">Gemini·ChatGPT 웹 화면에서 직접 쓸 때 복사해서 붙여넣는 문구입니다. API 키가 없어도 쓸 수 있습니다.</div></div></div>
     <div class="info-box" style="margin-bottom:16px"><b>가장 쉬운 방법</b>
       <ol><li>아래 <b>①</b>로 Gemini 'Gem'(또는 ChatGPT 'GPT')을 한 번만 만들어 둡니다.</li>
-        <li>학생 화면에서 <b>관찰기록 복사</b> → Gem에 "세특 써줘"와 함께 붙여넣기 → 결과를 학생 화면 편집창에 붙여넣기.</li>
+        <li>학생 화면에서 <b>관찰기록 복사</b> → 개인을 알아볼 수 있는 정보 제거 후 복사 → Gem에서 초안을 받아 학생 화면 편집창에 붙여넣기.</li>
         <li>설정 → 🧠 AI에서 <b>AI 없이</b>를 고르면, 녹음·학생 화면의 AI 버튼을 누를 때 명단·기록이 이미 채워진 프롬프트가 자동으로 나와요.</li></ol>
       <p class="small muted" style="margin:6px 0 0">아래 문구의 <b>[대괄호]</b> 부분만 실제 내용으로 바꾸면 됩니다. 설정의 바이트 한도·추가 지침이 반영되어 있습니다.</p></div>
     ${d.templates.map((t, i) => `<div class="card">

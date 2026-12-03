@@ -46,11 +46,12 @@ class Masker:
         parts = ([full] if full else []) + (["(?:%s)(?=%s|[^가-힣]|$)" % (given, POST)] if given else [])
         self.rx = re.compile("|".join(parts)) if parts else None
 
-    def mask(self, text):
+    def mask(self, text, preserve_tokens=False):
         if not text or not self.rx:
             return text
         # 원래 글에 '학생3' 같은 말이 있으면 되돌릴 때 헷갈리므로 살짝 바꿔 둠
-        text = TOKEN.sub(lambda m: "학생 " + m.group(1), text)
+        if not preserve_tokens:
+            text = TOKEN.sub(lambda m: "학생 " + m.group(1), text)
         return self.rx.sub(lambda m: "학생%d" % self.map[re.sub(r"\s", "", m.group(0))], text)
 
     def unmask(self, text):

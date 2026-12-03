@@ -20,8 +20,13 @@ class AIPolicyTests(unittest.TestCase):
         with patch('plus.ENABLED',True):
             self.assertEqual(pipeline.draft_engine(settings),'gemini')
             with patch.object(db,'get_settings',return_value=settings), patch('cloudai.generate',return_value='클라우드 초안') as generate, patch.object(pipeline,'_expand_if_short',side_effect=lambda text,*args:text):
-                pipeline._run_api('draft',{'student_id':self.sid,'area':'subject'})
+                import privacy_review
+                params={'student_id':self.sid,'area':'subject'}
+                preview,_=privacy_review.draft_preview(params)
+                _,reviewed=privacy_review.draft_preview(params,preview)
+                pipeline._run_api('draft',reviewed)
                 self.assertEqual(generate.call_args.args[0]['api_provider'],'plus')
+                self.assertTrue(generate.call_args.kwargs['reviewed'])
     def test_device_record_organization_is_preserved(self):
         with patch.object(localai,'apple_ready',return_value=True):
             self.assertEqual(pipeline.seg_engine({'seg_engine':'local'}),'apple')

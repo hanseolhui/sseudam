@@ -115,12 +115,15 @@ fi
 
 # 6) 아이폰 단축어 (이 맥이 iCloud에 로그인돼 있어야 서명됨 — 실패해도 빌드는 계속)
 # 애플 서명 서버가 가끔 500 · 시간 초과를 내서 세 번까지 다시 시도
-ok_sc=0; for i in 1 2 3; do if python3 tools/build_shortcuts.py; then ok_sc=1; break; fi; sleep 5; done
+ok_sc=0
+if [ "${SKIP_SHORTCUTS:-0}" != "1" ]; then
+  for i in 1 2 3; do if python3 tools/build_shortcuts.py; then ok_sc=1; break; fi; sleep 5; done
+fi
 if [ "$ok_sc" = 1 ]; then
   # GitHub 첨부 파일 이름은 영문만 안전 → 한글 이름 단축어는 zip 안에 (아이폰은 파일 이름을 단축어 이름으로 씀)
   (cd "$DIST" && mkdir -p "쓰담 단축어" && mv "쓰담 녹음.shortcut" "쓰담 받아쓰기.shortcut" "쓰담 단축어/" \
      && ditto -c -k --norsrc --keepParent "쓰담 단축어" iPhone-Shortcuts.zip && rm -rf "쓰담 단축어")
-else
+elif [ "${SKIP_SHORTCUTS:-0}" != "1" ]; then
   echo "⚠︎ 단축어 서명 실패 — 사용설명서의 수동 만들기 안내를 이용하세요"
 fi
 echo "완료: $DIST (버전 $VERSION)"; ls -la "$DIST"

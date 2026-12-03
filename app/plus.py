@@ -158,7 +158,7 @@ def logout():
     db.set_settings({"plus_token": "", "plus_active": "0", "plus_status": ""})
 
 
-def generate(prompt, system=None, deep=False, cache=False):
+def generate(prompt, system=None, deep=False, cache=False, reviewed=False):
     """이름을 가리고 서버 AI로 → 답에서 이름 되돌리기.
     deep=False: 가벼운 AI(분리 · 기본 초안 · 다시 뽑기 · 줄이기, 사실상 무제한)
     deep=True : 정성 초안(더 깊게 쓰는 AI, 요금제별 횟수) / cache: 같은 학생을 연달아 다시 뽑을 때 입력 재사용"""
@@ -166,9 +166,13 @@ def generate(prompt, system=None, deep=False, cache=False):
     t = token()
     if not t:
         raise PlusError("쓰담 플러스에 로그인해 주세요 (설정 → AI).", logged_out=True)
+    import privacy_review
     m = namemask.for_all_students()
-    d = _call("ai", timeout=310, token=t, tier="deep" if deep else "light", cache=bool(cache),
-              prompt=m.mask(prompt), system=m.mask(system or ""))
+    incoming = {"prompt": prompt, "system": system or ""}
+    outgoing = privacy_review.fields(incoming, m, reviewed=reviewed)
+    if reviewed and outgoing != incoming:
+        raise PlusError("개인정보가 다시 감지되어 전송을 중단했어요. 전송 내용을 다시 확인해 주세요.")
+    d = _call("ai", timeout=310, token=t, tier="deep" if deep else "light", cache=bool(cache), privacyReview=1 if reviewed else 0, **outgoing)
     if d.get("deepCap") is not None:     # 남은 정성 초안 횟수를 화면에 바로 보이게
         try:
             st = json.loads(db.get_settings().get("plus_status") or "{}")
