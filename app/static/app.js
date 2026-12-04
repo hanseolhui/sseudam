@@ -1072,7 +1072,7 @@ function areaOptions(areas, sel) {
 }
 
 function editNoteModal(n, onSaved, studentId, areas) {
-  const isNew = !n;
+  const isNew = !n?.id;
   areas = areas || [];
   n = n || { date: today(), kind: '수업', category: '', content: '', use_in_draft: 1, student_id: studentId, area: '' };
   const cur = n.area || n.area_eff || (areas[0] && areas[0].id) || '';

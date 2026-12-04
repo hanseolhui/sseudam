@@ -194,3 +194,18 @@ test('confirming edited text creates a new version with the selected source', as
   h.requests[0].resolve({ok: true, id: 3});
   await pending;
 });
+
+test('prefilled new observations and saved observations show the appropriate dialog title', () => {
+  let html;
+  const context = vm.createContext({
+    modal: markup => { html = markup; },
+    today: () => '2026-12-04',
+    esc: value => value || '',
+    CATEGORIES: [],
+  });
+  vm.runInContext(block('function editNoteModal(', '// ───────────────────────── 학급'), context);
+  context.editNoteModal({student_id: 3, content: ''}, null, 3, []);
+  assert.match(html, /<h2>관찰기록 추가<\/h2>/);
+  context.editNoteModal({id: 7, student_id: 3, content: '관찰한 행동'}, null, 3, []);
+  assert.match(html, /<h2>관찰기록 수정<\/h2>/);
+});
