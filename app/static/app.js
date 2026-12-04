@@ -1568,6 +1568,7 @@ async function viewStudent(id, areaParam) {
       (sourceDraft && text.value.trim() === (sourceDraft.content || '').trim() && sourceDraft.review) || {};
     if ((rv.missing || []).length) warn += `<div class="warn">관찰기록의 이 내용이 초안에 빠졌을 수 있어요: <b>${rv.missing.map(esc).join(' / ')}</b></div>`;
     if ((rv.added || []).length) warn += `<div class="warn">관찰기록에 없는 변화 표현일 수 있어요: <b>${rv.added.map(esc).join(', ')}</b> — 근거를 확인하세요.</div>`;
+    if ((rv.strong_claims || []).length) warn += `<div class="warn">관찰 근거를 다시 확인할 빈도·평가 표현 · <b>${rv.strong_claims.map(esc).join(', ')}</b></div>`;
     if ((rv.negative || []).length) warn += `<div class="warn">관찰기록에 없는 부정 표현일 수 있어요: <b>${rv.negative.map(esc).join(' / ')}</b> — 근거를 확인하세요.</div>`;
     if ((rv.uncovered || []).length) warn += `<div class="warn">초안에 들어가지 않은 것으로 보이는 기록: <b>${rv.uncovered.map(esc).join(' / ')}</b></div>`;
     if (b > limit) warn += `<div class="warn">${(b - limit).toLocaleString()}바이트 초과 — '문장 덜어 줄이기'를 누르거나 직접 다듬으세요.</div>`;

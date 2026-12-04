@@ -100,6 +100,22 @@ class ReviewHintTests(unittest.TestCase):
   src=[{'content':'일차함수 y=2x+1의 그래프를 좌표평면에 그림'},{'content':'수업 시작 전에 교과서와 공책을 펴 둠'},{'content':'교외 영어 말하기 대회에서 은상을 받았다고 말함'}]
   r=prompts.review_hints('일차함수 y=2x+1의 그래프를 좌표평면에 그림.',src)
   self.assertEqual(r['uncovered'],['수업 시작 전에 교과서와 공책을 펴 둠'])
+ def test_review_flags_added_strong_claims_without_changing_draft(self):
+  source = [{'content': '모둠의 의견을 모아 표에 기록함.'}]
+  draft = '항상 의견을 모으며 탁월한 리더십을 보임.'
+  self.assertEqual(prompts.review_hints(draft, source)['strong_claims'], ['항상', '탁월'])
+  self.assertEqual(prompts.review_hints(source[0]['content'], source).get('strong_claims', []), [])
+
+ def test_review_accepts_frequency_in_excerpt_and_measurement_maximum(self):
+  source = [{'content': '매번 최고 온도를 적음.', 'evidence': '발표 자료 구성이 최고 수준이라고 평가표에 적음.'}]
+  draft = '매번 최고 온도를 적음. 발표 자료 구성이 최고 수준임.'
+  self.assertEqual(prompts.review_hints(draft, source).get('strong_claims', []), [])
+
+ def test_science_terms_and_missing_sources_do_not_trigger_praise_warning(self):
+  source = [{'content': '체온을 일정하게 유지하는 원리를 설명함.'}]
+  self.assertFalse(prompts.review_hints('항상성을 설명하고 구매번호를 기록함.', source).get('strong_claims'))
+  self.assertFalse(prompts.review_hints('항상 의견을 모음.', []).get('strong_claims'))
+
  def test_meaning_bearing_adverbs_are_kept(self):
   self.assertEqual(prompts.drop_unsupported('다섯 개 중 네 개를 정확히 그림.','네 개를 맞게 그림')[0],'다섯 개 중 네 개를 정확히 그림.')
 

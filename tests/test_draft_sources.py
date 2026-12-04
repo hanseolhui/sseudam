@@ -31,6 +31,28 @@ class DraftSourcesTests(unittest.TestCase):
             self.sid = c.execute("INSERT INTO students(class_id,number,name) VALUES(?,1,'가상학생')", (cid,)).lastrowid
             self.nid = c.execute("INSERT INTO notes(student_id,date,content,use_in_draft,area) VALUES(?,'2026-10-29','실험 결과를 표로 정리함',1,'subject')",(self.sid,)).lastrowid
             c.execute("INSERT INTO notes(student_id,date,content,use_in_draft,area) VALUES(?,'2026-10-29','초안 제외 기록',0,'subject')",(self.sid,))
+    def test_new_note_keeps_selection_through_edit_and_prompt(self):
+        note = {"student_id": self.sid, "area": "subject", "content": "제외할 모둠 메모"}
+        server.notes_save(None, {}, {**note, "use_in_draft": False})
+        with connection() as conn:
+            row = db.row(conn, "SELECT id, use_in_draft FROM notes WHERE content=?", (note["content"],))
+        self.assertEqual(row["use_in_draft"], 0)
+        note.update(id=row["id"], content="수정한 모둠 메모")
+        server.notes_save(None, {}, note)
+        params = {"student_id": self.sid, "area": "subject"}
+        prompt = pipeline.build_prompt("draft", params)["prompt"]
+        self.assertNotIn(note["content"], prompt)
+        self.assertNotIn(note["content"], [n["content"] for n in params["_sources"]])
+        server.notes_save(None, {}, {**note, "use_in_draft": True})
+        prompt = pipeline.build_prompt("draft", params)["prompt"]
+        self.assertIn(note["content"], prompt)
+
+    def test_new_note_default_still_includes_it_in_prompt(self):
+        note = {"student_id": self.sid, "area": "subject", "content": "기본 선택된 실험 메모"}
+        server.notes_save(None, {}, note)
+        prompt = pipeline.build_prompt("draft", {"student_id": self.sid, "area": "subject"})["prompt"]
+        self.assertIn(note["content"], prompt)
+
     def test_input_snapshot_survives_later_edits(self):
         params={'student_id':self.sid,'area':'subject'}
         pipeline.build_prompt('draft',params)

@@ -303,6 +303,7 @@ def mask_institutions(text):
 
 # 저장된 초안과 관찰기록을 견줘 교사가 확인할 거리를 찾는다 (글은 고치지 않는다)
 _LIMIT_KEY = re.compile(r"(\S+?)(?:하지|지)\s*(않|못)")
+_STRONG_CLAIM = re.compile(r"(?<!\w)(?:항상(?!성)|언제나|매번(?!호)|누구보다|탁월|완벽|최고\s*수준)")
 _CHANGE_WORDS = ("변화가 있었", "나아지", "나아졌", "나아짐", "향상", "개선", "발전하", "점차", "점점")
 _PARTICLE = re.compile(r"[을를이가은는도에서의로와과]+$")
 
@@ -320,6 +321,11 @@ def _negated_near(stem, flat):
                 return True
             i = flat.find(cand, i + 1)
     return False
+
+
+def _strong_claims(text):
+    return dict.fromkeys("최고 수준" if word.startswith("최고") else word
+                         for word in _STRONG_CLAIM.findall(text or ""))
 
 
 def review_hints(text, sources, keep_weak=True):
@@ -340,6 +346,11 @@ def review_hints(text, sources, keep_weak=True):
             if hit and sent.strip(". ") not in missing:
                 missing.append(sent.strip(". "))
     added = [w for w in _CHANGE_WORDS if w.replace(" ", "") in draft and w not in src]
+    # 원문 발췌에 근거가 있는 평가도 허용한다. 표현을 지우지 않고 교사에게 표시한다.
+    evidence = "\n".join([src] + [str(n.get("evidence") or "")
+                                 for n in (sources or []) if isinstance(n, dict)])
+    known_claims = _strong_claims(evidence)
+    strong_claims = [term for term in _strong_claims(text) if term not in known_claims] if evidence.strip() else []
     negative = []
     for sent in trim.sentences(text or ""):
         for w, _ in _LIMIT_KEY.findall(sent):
@@ -353,7 +364,10 @@ def review_hints(text, sources, keep_weak=True):
         words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", note)]
         if len(words) >= 3 and sum(1 for w in words if w[:2] in draft) / len(words) < 0.4:
             uncovered.append(note.strip()[:40])
-    return {"missing": missing[:3], "added": added, "negative": negative[:3], "uncovered": uncovered[:3]}
+    result = {"missing": missing[:3], "added": added, "negative": negative[:3], "uncovered": uncovered[:3]}
+    if strong_claims:
+        result["strong_claims"] = strong_claims
+    return result
 
 
 # 작은 모델이 자주 덧붙이는 꾸밈말. 관찰기록에 그 말이 없을 때만 지운다 (문장의 사실은 그대로 남는다).

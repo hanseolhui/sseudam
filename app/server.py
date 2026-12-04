@@ -587,18 +587,19 @@ def notes_save(h, q, b):
     content = (b.get("content") or "").strip()
     if not content:
         raise ApiError("내용을 입력하세요.")
+    use_in_draft = bool(b["use_in_draft"]) if "use_in_draft" in b else None
     conn = db.connect()
     if b.get("id"):
         conn.execute("UPDATE notes SET student_id=COALESCE(?, student_id), date=?, kind=?, category=?, content=?, "
-                     "use_in_draft=?, area=? WHERE id=?",
+                     "use_in_draft=COALESCE(?, use_in_draft), area=? WHERE id=?",
                      (_int(b.get("student_id")), b.get("date") or datetime.date.today().isoformat(),
                       b.get("kind") or "수업", b.get("category") or "", content,
-                      1 if b.get("use_in_draft", True) else 0, b.get("area") or "", int(b["id"])))
+                      use_in_draft, b.get("area") or "", int(b["id"])))
     else:
         conn.execute("INSERT INTO notes(student_id, date, kind, category, content, recording_id, use_in_draft, area) "
-                     "VALUES (?,?,?,?,?,?,1,?)",
+                     "VALUES (?,?,?,?,?,?,COALESCE(?,1),?)",
                      (int(b["student_id"]), b.get("date") or datetime.date.today().isoformat(),
-                      b.get("kind") or "수업", b.get("category") or "", content, _int(b.get("recording_id")),
+                      b.get("kind") or "수업", b.get("category") or "", content, _int(b.get("recording_id")), use_in_draft,
                       b.get("area") or ""))
     conn.commit()
     conn.close()
