@@ -44,12 +44,15 @@ object Updater {
             c.setRequestProperty("User-Agent", "Sseudam-Android")
             if (c.responseCode != 200) return@withContext null
             val o = JSONObject(c.inputStream.bufferedReader().readText())
-            val ver = o.optString("tag_name").trim().removePrefix("v").removePrefix("V")
-            if (ver.isEmpty() || !isNewer(ver, current)) return@withContext null
+            val tag = o.optString("tag_name").trim().removePrefix("v").removePrefix("V")
             val assets = o.optJSONArray("assets") ?: return@withContext null
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 if (a.optString("name") != ASSET) continue
+                // Version the APK separately from desktop-only releases. Older assets had no label.
+                val label = a.optString("label", "")
+                val ver = Regex("""^Android ([0-9]+\.[0-9]+\.[0-9]+)$""").matchEntire(label)?.groupValues?.get(1) ?: tag
+                if (ver.isEmpty() || !isNewer(ver, current)) return@withContext null
                 val digest = a.optString("digest", "")
                 return@withContext Release(ver, a.getString("browser_download_url"), a.optLong("size", -1),
                     if (digest.startsWith("sha256:")) digest.removePrefix("sha256:").lowercase() else null)

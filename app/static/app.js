@@ -78,7 +78,10 @@ function neisBytes(t) {
   for (const ch of (t || '').replace(/\r\n/g, '\n')) n += ch === '\n' ? 2 : (ch.charCodeAt(0) < 128 ? 1 : 3);
   return n;
 }
-function today() { return new Date().toISOString().slice(0, 10); }
+function today(now = new Date()) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 function nowLocal() {
   const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return d.toISOString().slice(0, 16);
@@ -975,7 +978,7 @@ async function viewRecording(id) {
             ${g.items.map(n => `<div class="note" data-note="${n.id}">
               <div class="meta"><span class="badge blue">${esc(n.category || '기타')}</span>
                 <span class="tools">${d.areas.length > 1 ? `<select class="n-area" style="width:auto;padding:2px 6px;font-size:12px">${areaOptions(d.areas, n.area_eff)}</select>` : ''}<select class="n-move" style="width:auto;padding:2px 6px;font-size:12px">${studentOpts(n.student_id)}</select>
-                <button class="sm n-edit">수정</button><button class="sm danger n-del" aria-label="이 관찰기록 휴지통으로">삭제</button></span></div>
+                <button class="sm n-edit">수정</button><button class="sm danger n-del" aria-label="삭제 · 이 관찰기록을 휴지통으로">삭제</button></span></div>
               <div class="content">${esc(n.content)}</div>
               ${n.evidence ? `<div class="evidence">${esc(n.evidence)}</div>` : ''}</div>`).join('')}
           </div>`).join('')}
@@ -1484,6 +1487,7 @@ async function viewStudent(id, areaParam) {
   const drafts = d.drafts.filter(x => (x.area || 'subject') === area.id);
   const current = drafts[0]; // 검토 화면은 최신 버전, 내보내기는 기존 확정본을 유지
   const olderFinal = drafts.find(x => x.status === '확정' && x.id !== current?.id);
+  const approved = drafts.find(v => v.status === '확정');
   let sourceDraft = current;
   const notesInArea = d.notes.filter(n => n.area_eff === area.id);
   const sib = x => `#/student/${x.id}${multi ? '/' + area.id : ''}`;
@@ -1503,22 +1507,23 @@ async function viewStudent(id, areaParam) {
           <div class="meta">${esc(n.date || '')} ${kindBadge(n.kind)} <span class="badge">${esc(n.category || '기타')}</span>
             ${n.recording_id ? `<a href="#/recording/${n.recording_id}" class="small">${n.has_audio ? '🎙 ' : ''}${esc(n.rec_title || '원본')}</a>` : '<span class="small">직접 입력</span>'}
             <span class="tools"><label class="check small" title="초안 생성에 사용"><input type="checkbox" class="n-use" ${n.use_in_draft ? 'checked' : ''}>초안에 사용</label>
-            <button class="sm n-edit">수정</button><button class="sm danger n-del" aria-label="이 관찰기록 휴지통으로">삭제</button></span></div>
+            <button class="sm n-edit">수정</button><button class="sm danger n-del" aria-label="삭제 · 이 관찰기록을 휴지통으로">삭제</button></span></div>
           <div class="content">${esc(n.content)}</div>
           ${n.evidence ? `<div class="evidence">${esc(n.evidence)}</div>` : ''}</div>`).join('')}
       </div>
       <div class="stack">
         <div class="card">
-          <div class="section-title"><h2>${esc(area.full)}</h2>${current ? `<span class="badge ${current.status === '확정' ? 'green' : 'blue'}">${current.status}</span>` : ''}</div>
+          <div class="section-title"><h2>${esc(area.full)}</h2><span id="d-state" class="badge" aria-live="polite"></span></div>
           <label class="field"><span>이번 초안에서 강조할 점 (선택)</span><input id="d-extra" placeholder="예: 탐구 보고서의 문제해결 과정, 진로(환경공학) 연계"></label>
           <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="primary shrink${paidDraft ? '' : ' hidden'}" id="d-gen" ${notesInArea.length ? '' : 'disabled'}>✨ 플러스로 초안 만들기</button>
             <button class="shrink hidden" id="d-deep" ${notesInArea.length ? '' : 'disabled'} title="쓰담 플러스: 더 깊게 쓰는 AI로 한 번 더">💜 정성 초안</button>
             <button class="shrink" id="d-ext" ${notesInArea.length ? '' : 'disabled'} title="프롬프트를 복사해서 ChatGPT·Gemini 앱에서 쓰고, 답을 붙여넣어 저장">📋 ChatGPT·Gemini로 쓰기</button><span id="d-deep-left" class="small muted"></span></div>
           ${olderFinal ? '<p class="info-box">최신 초안을 검토하고 있어요. 기존 확정본은 버전 기록에 남아 있으며, 이 내용을 확정하기 전까지 내보내기에 사용돼요.</p>' : ''}
-          <textarea id="d-text" rows="12" style="margin-top:12px" placeholder="ChatGPT·Gemini에서 만든 세특 초안을 여기에 붙여넣으세요. 직접 작성·수정한 뒤 아래 저장 버튼을 누르세요.">${esc(current ? current.content : '')}</textarea>
+          <textarea id="d-text" aria-label="학생별 초안 편집" rows="12" style="margin-top:12px" placeholder="ChatGPT·Gemini에서 만든 세특 초안을 여기에 붙여넣으세요. 직접 작성·수정한 뒤 아래 저장 버튼을 누르세요.">${esc(current ? current.content : '')}</textarea>
           <div class="row" style="margin-top:6px;align-items:center"><span class="counter" id="d-count"></span><span></span>
             <span class="small muted" id="d-rate"></span>
-            <button class="shrink sm" id="d-short" title="문장을 고치지 않고 통째로 덜어내 분량을 맞춰요. AI를 쓰지 않아요.">문장 덜어 줄이기</button><button class="shrink sm" id="d-copy">복사</button></div>
+            <button class="shrink sm" id="d-short" title="문장을 고치지 않고 통째로 덜어내 분량을 맞춰요. AI를 쓰지 않아요.">문장 덜어 줄이기</button><button class="shrink sm" id="d-copy">현재 초안 복사</button>
+            ${approved ? '<button class="shrink sm" id="d-copy-final">확정본 복사</button>' : ''}</div>
           <div id="d-warn"></div>
           <details style="margin-top:12px"><summary>초안의 관찰 근거 확인</summary>
             <p class="small muted">생성 당시 입력한 기록입니다. 초안에서 문장을 선택하면 비슷한 표현이 있는 기록을 먼저 보여 줍니다. 일치 후보가 사실을 증명하는 것은 아니므로 원문과 비교해 주세요.</p>
@@ -1529,7 +1534,7 @@ async function viewStudent(id, areaParam) {
         </div>
         ${drafts.length ? `<div class="card"><h3>버전 기록 ${drafts.length}개</h3>
           ${drafts.map(v => `<div class="version" data-ver="${v.id}"><div class="section-title" style="margin:0"><span>${esc(fmtDate(v.created_at))} · ${v.bytes}B ${v.status === '확정' ? '<span class="badge green">확정</span>' : ''}</span>
-            <button class="link v-del" aria-label="이 버전 휴지통으로">삭제</button></div><div class="preview">${esc(v.content)}</div></div>`).join('')}</div>` : ''}
+            <button class="link v-del" aria-label="삭제 · 이 버전을 휴지통으로">삭제</button></div><div class="preview">${esc(v.content)}</div></div>`).join('')}</div>` : ''}
       </div>
     </div>`;
   const reload = () => router(true);
@@ -1555,6 +1560,14 @@ async function viewStudent(id, areaParam) {
   let checkedReview = null;
   const update = () => {
     if (!isCurrentEditor()) return;
+    const changed = text.value !== (sourceDraft?.content || '');
+    const isApproved = !changed && sourceDraft?.status === '확정';
+    const badge = $('#d-state');
+    badge.textContent = changed ? '편집 중 · 미확정' : sourceDraft?.status || '작성 전';
+    badge.className = 'badge ' + (isApproved ? 'green' : changed ? 'amber' : 'blue');
+    $('#d-copy').textContent = changed ? '편집 중인 글 복사' : '현재 초안 복사';
+    $('#d-copy').hidden = isApproved;
+    $('#d-copy').disabled = !text.value.trim();
     const b = neisBytes(text.value);
     $('#d-count').className = 'counter' + (b > limit ? ' over' : '');
     $('#d-count').textContent = `${b.toLocaleString()} / ${limit.toLocaleString()} 바이트 · ${text.value.length}자`;
@@ -1626,6 +1639,7 @@ async function viewStudent(id, areaParam) {
     runAI('shorten', { student_id: s.id, text: text.value, area: area.id, source_draft_id: sourceDraft?.id }, `${area.name} ${s.name}`, reload);
   };
   $('#d-copy').onclick = () => copyText(text.value);
+  if (approved) $('#d-copy-final').onclick = () => copyText(approved.content);
   // A vote belongs to the version actually being reviewed, not the newest one.
   const renderRating = () => {
     if (!isCurrentEditor()) return;
@@ -1688,9 +1702,11 @@ async function viewDrafts(classId, areaParam) {
   const c = d.class, limit = d.byte_limit, areas = d.areas, area = areas.find(a => a.id === d.area);
   const withNotes = d.students.filter(s => s.area_notes).length;
   const missing = d.students.filter(s => s.area_notes && !s.draft_status).length;
-  const draftState = s => s.draft_status === '확정' ? 'confirmed' : s.draft ? 'review' : 'missing';
+  const draftState = s => termReviewState({...s, limit: s.byte_target || limit});
   const overLimit = s => s.draft_bytes > (s.byte_target || limit);
-  const done = d.students.filter(s => s.draft_status === '확정').length;
+  const done = d.students.filter(s => draftState(s) === 'done').length;
+  const printable = d.students.filter(s => s.draft_status === '확정').length;
+  const pending = d.students.filter(s => s.has_newer_draft).length;
   const isApi = settings.active_draft === 'gemini';   // 반 전체를 AI로 바로 만들 수 있음
   const ctxPreview = [d.context.topic, d.context.competencies, d.context.philosophy].filter(x => (x || '').trim()).join(' · ');
   view.innerHTML = `
@@ -1698,17 +1714,18 @@ async function viewDrafts(classId, areaParam) {
       <div class="actions"><select id="dc" style="width:auto">${classOptions(classId)}</select></div></div>
     ${areas.length > 1 ? `<div class="tabs">${areas.map(a => `<button class="${a.id === area.id ? 'on' : ''}" data-area="${a.id}">${esc(a.name)}</button>`).join('')}</div>` : ''}
     <div class="card">
-      <div class="section-title"><h2>${esc(c.label)} · ${esc(area.full)} <span class="muted small">확정 ${done}/${d.students.length}</span></h2></div>
+      <div class="section-title"><h2>${esc(c.label)} · ${esc(area.full)} <span class="muted small">마감 완료 ${done}/${d.students.length}</span></h2></div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:14px">
         <label class="small">마감 점검 <select id="draft-filter" style="width:auto">
           <option value="all">전체 ${d.students.length}명</option>
           <option value="missing">초안 없음 ${d.students.filter(x => draftState(x) === 'missing').length}명</option>
           <option value="review">검토할 초안 ${d.students.filter(x => draftState(x) === 'review').length}명</option>
           <option value="over">바이트 초과 ${d.students.filter(overLimit).length}명</option>
-          <option value="confirmed">확정 ${done}명</option>
+          <option value="done">마감 완료 ${done}명</option>
           <option value="no-notes">관찰기록 없음 ${d.students.filter(x => !x.area_notes).length}명</option>
         </select></label><span id="draft-filter-count" class="small muted" aria-live="polite"></span>
       </div>
+      <p class="small">내보낼 확정본 <b>${printable}명</b> · 확정 이후 새 초안 <b>${pending}명</b> · 표에는 내보낼 문장이 보입니다.</p>
       <!-- 버튼은 할 일별로 세 묶음: 만들기 · 외부 AI · 내보내기 -->
       <div class="act-groups">
         ${isApi ? `<div class="act-group"><span class="act-label">만들기</span>
@@ -1741,9 +1758,9 @@ async function viewDrafts(classId, areaParam) {
           <td class="small">${s.draft ? esc(s.draft.length > 140 ? s.draft.slice(0, 140) + '…' : s.draft) : '<span class="muted">-</span>'}</td>
           <td class="right"><input class="target-in" type="number" min="100" max="6000" step="50" data-sid="${s.id}" value="${s.byte_target || ''}" placeholder="${limit}" aria-label="${esc(s.name)} 목표 바이트"></td>
           <td class="num ${s.draft_bytes > (s.byte_target || limit) ? 'counter over' : ''}">${s.draft_bytes ? s.draft_bytes.toLocaleString() : ''}</td>
-          <td>${s.draft_status ? `<span class="badge ${s.draft_status === '확정' ? 'green' : 'blue'}">${s.draft_status}</span>` : ''}</td></tr>`).join('')}
+          <td>${s.draft_status ? `<span class="badge ${s.draft_status === '확정' ? 'green' : 'blue'}">${s.draft_status}</span>${s.has_newer_draft ? '<span class="badge amber">새 초안 검토</span>' : ''}` : ''}</td></tr>`).join('')}
         </tbody></table></div>
-      <p class="help">한도 ${limit.toLocaleString()}바이트 (설정에서 영역별로 바꿀 수 있음). 구글시트를 연결해 두면 자동으로 반영됩니다. 내보낼 때는 확정본이 있으면 확정본을, 없으면 최신 초안을 씁니다.</p>
+      <p class="help">한도 ${limit.toLocaleString()}바이트 (설정에서 영역별로 바꿀 수 있음). 구글시트를 연결해 두면 자동으로 반영됩니다. 표 복사·CSV·엑셀에서 확정본만 내보낼 수 있습니다. 검토용 전체와 구글시트는 확정본이 없으면 최신 초안도 포함합니다.</p>
     </div>`;
   bindRowLinks();
   $('#draft-filter').onchange = () => {
@@ -1791,9 +1808,15 @@ async function viewDrafts(classId, areaParam) {
     });
   };
   $('#g-paste').onclick = () => externalDraftReview(c.id, area.id);
-  $('#x-copy').onclick = async () => { const t = await api('/api/export/table?class_id=' + c.id); copyText(t.tsv); };
+  $('#x-copy').onclick = () => chooseExport(c.id, '표 복사', async confirmed => {
+    const t = await api(`/api/export/table?class_id=${c.id}&confirmed_only=${confirmed ? 1 : 0}`);
+    await copyText(t.tsv);
+  });
   $('#x-xlsx').onclick = () => exportXlsx(c.id);
-  $('#x-csv').onclick = async () => { const r = await api('/api/export/csv', { class_id: c.id }); toast(`다운로드 폴더에 저장했습니다: ${r.name}`); };
+  $('#x-csv').onclick = () => chooseExport(c.id, 'CSV', async confirmed => {
+    const r = await api('/api/export/csv', {class_id:c.id,confirmed_only:confirmed});
+    toast(`다운로드 폴더에 저장했습니다: ${r.name}`);
+  });
   $('#x-sheet').onclick = async () => {
     if (!settings.sheets_url) { toast('설정에서 구글시트 연결을 먼저 해주세요', true); location.hash = '#/settings/google'; return; }
     const r = await api('/api/export/sheets', {});
@@ -2496,10 +2519,29 @@ async function whisperBanner(el) {
   if (dl) setTimeout(() => { if (document.body.contains(el)) whisperBanner(el); }, 1500);
 }
 
-async function exportXlsx(classId) {
-  toast('엑셀 파일을 만드는 중…');
-  const r = await api('/api/export/xlsx', { class_id: classId });
-  toast(`다운로드 폴더에 저장했습니다: ${r.name}`);
+async function chooseExport(classId, format, send) {
+  const n = await api('/api/export/counts' + (classId ? '?class_id=' + classId : ''));
+  const raw = format === '엑셀' ? '관찰기록 요약과 원문 시트도 포함합니다.' : format === 'CSV' ? '관찰기록 요약도 포함합니다.' : '관찰 원문은 포함하지 않습니다.';
+  modal(`<h2>${format} · 내보낼 내용 선택</h2>
+    <p>${classId ? '선택한 학급의 모든 기재 영역' : '저장된 모든 학급과 기재 영역'} 기준입니다.</p>
+    <p class="info-box">확정 <b>${n.confirmed}건</b> · 초안만 ${n.draft}건 · 미작성 ${n.missing}건</p>
+    ${n.newer ? `<p class="warn">확정 뒤에 새 초안이 있는 ${n.newer}건은 마지막 확정본으로 나갑니다.</p>` : ''}
+    <p><b>확정본만</b>　미확정 문장은 빈칸으로 두고 관찰 내용은 제외합니다.</p>
+    <p><b>검토용 전체</b>　확정본이 없는 경우 최신 초안도 포함합니다. ${raw}</p>
+    <div class="modal-actions"><button id="export-cancel">취소</button><button id="export-all">검토용 전체</button>
+    <button id="export-final" class="primary" ${n.confirmed ? '' : 'disabled'}>확정본만</button></div>`, box => {
+      $('#export-cancel', box).onclick = closeModal;
+      const run = async confirmed => { closeModal(); await send(confirmed); };
+      $('#export-all', box).onclick = () => run(false);
+      $('#export-final', box).onclick = () => run(true);
+    });
+}
+function exportXlsx(classId) {
+  return chooseExport(classId, '엑셀', async confirmed => {
+    toast('엑셀 파일을 만드는 중…');
+    const r = await api('/api/export/xlsx', {class_id:classId,confirmed_only:confirmed});
+    toast(`다운로드 폴더에 저장했습니다: ${r.name}`);
+  });
 }
 
 async function renderSources() {

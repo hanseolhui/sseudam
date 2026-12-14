@@ -74,14 +74,14 @@ fun StudentsScreen(nav: Nav) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("이 폰에서 정리 중", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = T.ink)
-                    Text("맥과 맞추려면 ‘연결’ 탭의 기록 파일 내보내기·가져오기를 써요 (녹음은 빼고 글만)", fontSize = 12.sp, color = T.soft)
+                    Text("맥·윈도우에 자동 전송하려면 ‘연결’ 탭에서 QR을 찍어요. 기록 파일은 글만 옮겨요.", fontSize = 12.sp, color = T.soft)
                 }
             }
             if (db.activeClasses.isEmpty()) {
                 Column(Modifier.fillMaxWidth().card(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Dami(84.dp)
                     Text("학생 명단을 넣어 볼까요?", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = T.ink)
-                    Text("반을 만들고 이름을 붙여넣으면, 말한 내용이\n학생별 기록으로 쏙쏙 나뉘어 들어가요.\n맥의 쓰담 기록 파일을 가져와도 돼요.",
+                    Text("반을 만들고 이름을 붙여넣으면, 말한 내용이\n학생별 기록으로 쏙쏙 나뉘어 들어가요.\n컴퓨터의 쓰담 기록 파일도 가져올 수 있어요.",
                         fontSize = 14.sp, color = T.soft, textAlign = TextAlign.Center)
                     BigButton("+ 반 만들기") { addingClass = true }
                 }

@@ -43,6 +43,26 @@ class TermReviewTests(DraftSourcesTests):
         self.call_with_closed_connections(server.drafts_batch_reviewed_save, None, {}, payload)
         self.call_with_closed_connections(server.drafts_batch_reviewed_save, None, {}, payload, expected_error=server.ApiError)
         with connection() as c: self.assertEqual(c.execute('SELECT COUNT(*) FROM drafts').fetchone()[0], 1)
+    def test_export_mode_excludes_both_unapproved_text_and_note_bodies(self):
+        import sheets
+        with connection() as c:
+            cid = c.execute("SELECT class_id FROM students WHERE id=?", (self.sid,)).fetchone()[0]
+            second = c.execute("INSERT INTO students(class_id,number,name) VALUES(?,2,'가상둘')", (cid,)).lastrowid
+        for sid, text, status in [(self.sid, "확정된 문장", "확정"), (self.sid, "확정 뒤 변경", "초안"), (second, "미승인 문장", "초안")]:
+            server.drafts_save(None, {}, dict(student_id=sid,content=text,status=status))
+        with connection() as c:
+            self.assertEqual(sheets.export_counts(c,cid), dict(confirmed=1,draft=1,newer=1,missing=0))
+            review = sheets.workbook(c,cid)
+            approved = sheets.workbook(c,cid,True)
+        self.assertIn("미승인 문장", str(review))
+        self.assertIn("관찰기록 전체", str(review))
+        self.assertIn("확정된 문장", str(approved))
+        for unwanted in ["미승인 문장","확정 뒤 변경","실험 결과를 표로 정리함","관찰기록 전체"]:
+            self.assertNotIn(unwanted,str(approved))
+        tsv=server.export_table(None,dict(class_id=str(cid),confirmed_only="1"),None)["tsv"]
+        self.assertNotIn("미승인 문장",tsv)
+        self.assertIn("확정된 문장",tsv)
+
     def test_term_is_scoped_and_newer_draft_needs_review(self):
         server.drafts_save(None, {}, {'student_id': self.sid, 'content':'확정본', 'status':'확정'})
         server.drafts_save(None, {}, {'student_id': self.sid, 'content':'외부 수정본'})

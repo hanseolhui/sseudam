@@ -31,7 +31,27 @@ SCRIPT_MIN_VERSION = 3   # google_apps_script.gs 의 SCRIPT_VERSION 과 맞춤
 
 # ───────────────────────── 데이터 모으기 ─────────────────────────
 
-def class_table(conn, class_id):
+def export_counts(conn, class_id=None):
+    """Count the same student × area output slots as class_table, without reading note bodies."""
+    classes = (db.rows(conn, "SELECT id, kind FROM classes WHERE id=?", (class_id,)) if class_id
+               else db.rows(conn, "SELECT id, kind FROM classes"))
+    counts = dict(confirmed=0, draft=0, missing=0, newer=0)
+    for c in classes:
+        for area in db.areas_for_kind(c["kind"] or "교과"):
+            slots = db.rows(conn, """SELECT max(d.id) AS latest,
+                max(CASE WHEN d.status='확정' THEN d.id END) AS approved
+                FROM students s LEFT JOIN drafts d ON d.student_id=s.id AND d.area=?
+                WHERE s.class_id=? GROUP BY s.id""", (area["id"], c["id"]))
+            for row in slots:
+                if row["approved"] is not None:
+                    counts["confirmed"] += 1
+                    counts["newer"] += int(row["latest"] > row["approved"])
+                else:
+                    counts["draft" if row["latest"] is not None else "missing"] += 1
+    return counts
+
+
+def class_table(conn, class_id, confirmed_only=False):
     """(학급 이름, 머리글, 행). 담임반처럼 영역이 여럿이면 영역마다 초안·바이트·상태 열이 생긴다."""
     c = db.row(conn, "SELECT * FROM classes WHERE id=?", (class_id,))
     if not c:
@@ -53,16 +73,19 @@ def class_table(conn, class_id):
         for a in areas:
             d = db.row(conn, "SELECT * FROM drafts WHERE student_id=? AND area=? "
                              "ORDER BY (status='확정') DESC, id DESC LIMIT 1", (s["id"], a["id"]))
+            if confirmed_only and d and d["status"] != "확정":
+                row += ["", 0, "초안 제외"]
+                continue
             row += [d["content"] if d else "", d["bytes"] if d else 0, d["status"] if d else "미작성"]
             if d and (d["created_at"] or "") > latest:
                 latest = d["created_at"]
         summary = "\n".join("(%s%s) %s" % (n["date"] or "", ("·" + db.area_name(db.note_area(n, kind))) if multi else "",
                                            n["content"]) for n in notes)
-        out.append(row + [latest, summary[:45000]])
+        out.append(row + [latest, "" if confirmed_only else summary[:45000]])
     return db.class_label(c), header, out
 
 
-def workbook(conn, class_id=None):
+def workbook(conn, class_id=None, confirmed_only=False):
     """[(시트이름, 머리글, 행, 열너비)] — 엑셀과 구글시트가 같은 구성을 사용."""
     if class_id:
         classes = db.rows(conn, "SELECT * FROM classes WHERE id=?", (class_id,))
@@ -71,7 +94,7 @@ def workbook(conn, class_id=None):
     sheets = []
     summary = []
     for c in classes:
-        label, header, rows = class_table(conn, c["id"])
+        label, header, rows = class_table(conn, c["id"], confirmed_only)
         n_areas = (len(header) - 5) // 3
         drafted = sum(1 for r in rows if any(r[3 + i * 3] for i in range(n_areas)))
         final = sum(1 for r in rows if all(r[5 + i * 3] == "확정" for i in range(n_areas)))
@@ -81,6 +104,8 @@ def workbook(conn, class_id=None):
         sheets.append((label, header, rows, widths))
     if not class_id:
         sheets.insert(0, ("요약", ["학급", "학생 수", "관찰기록", "초안 작성", "확정"], summary, [30, 9, 10, 10, 8]))
+    if confirmed_only:
+        return sheets
     where, args = ("WHERE s.class_id=?", (class_id,)) if class_id else ("", ())
     notes = db.rows(conn, """SELECT c.grade, c.class_no, c.subject, c.kind AS ckind, s.number, s.name, n.date,
                 n.kind, n.category, n.area, n.content, n.evidence, r.title AS rec_title, n.use_in_draft
@@ -98,16 +123,16 @@ def workbook(conn, class_id=None):
 
 # ───────────────────────── 엑셀 / CSV / TSV ─────────────────────────
 
-def export_xlsx(class_id=None):
+def export_xlsx(class_id=None, confirmed_only=False):
     conn = db.connect()
     try:
-        books = workbook(conn, class_id)
+        books = workbook(conn, class_id, confirmed_only)
         name = db.class_label(db.row(conn, "SELECT * FROM classes WHERE id=?", (class_id,))) if class_id else "전체"
     finally:
         conn.close()
     import platform_util
-    path = os.path.join(platform_util.downloads_dir(), "쓰담_%s_%s.xlsx" % (name.replace("/", "-"),
-                                                       datetime.datetime.now().strftime("%Y%m%d-%H%M")))
+    path = os.path.join(platform_util.downloads_dir(), "쓰담_%s_%s.xlsx" % (("확정본_" if confirmed_only else "") + name.replace("/", "-"),
+                                                       datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
     xlsx.write(path, books)
     return path
 

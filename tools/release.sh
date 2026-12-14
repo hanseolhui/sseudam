@@ -17,7 +17,7 @@ git commit -m "Release v$V"
 git tag "v$V"
 git push origin HEAD --tags
 if [ -n "$NOTES" ]; then N=(--notes "$NOTES"); else N=(--generate-notes); fi
-ASSETS=(dist/Sseudam.dmg dist/Sseudam-mac.zip dist/Sseudam-Setup.exe dist/Sseudam-Android.apk dist/seteuk-app.zip dist/whisper-cli-arm64.zip)
+ASSETS=(dist/Sseudam.dmg dist/Sseudam-mac.zip dist/Sseudam-Setup.exe "dist/Sseudam-Android.apk#Android $V" dist/seteuk-app.zip dist/whisper-cli-arm64.zip)
 [ -f dist/iPhone-Shortcuts.zip ] && ASSETS+=(dist/iPhone-Shortcuts.zip)
 gh release create "v$V" "${ASSETS[@]}" --title "쓰담 $V" "${N[@]}"
 # Homebrew 탭(hanseolhui/tap)도 새 버전으로 — brew install --cask hanseolhui/tap/sseudam

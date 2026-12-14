@@ -20,7 +20,7 @@ function element(props = {}) {
 function harness(section) {
   const nodes = new Map();
   const editor = element({value: '가상 관찰 기록'});
-  for (const id of ['d-count', 'd-warn', 'd-review', 'd-rate', 'd-final', 'd-sources']) nodes.set(`#${id}`, element());
+  for (const id of ['d-state', 'd-copy', 'd-count', 'd-warn', 'd-review', 'd-rate', 'd-final', 'd-sources']) nodes.set(`#${id}`, element());
   nodes.set('#d-text', editor);
   const selected = {id: 1, content: editor.value, ai_text: editor.value, rated: false};
   const requests = [], toasts = [];

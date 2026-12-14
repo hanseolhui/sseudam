@@ -1590,11 +1590,16 @@ def backup_now(h, q, b):
 
 # ───────────────────────── 내보내기 ─────────────────────────
 
+@route("GET", "/api/export/counts")
+def export_counts(h, q, b):
+    with closing(db.connect()) as conn:
+        return sheets.export_counts(conn, int(q["class_id"]) if q.get("class_id") else None)
+
+
 @route("GET", "/api/export/table")
 def export_table(h, q, b):
-    conn = db.connect()
-    label, header, rows = sheets.class_table(conn, int(q["class_id"]))
-    conn.close()
+    with closing(db.connect()) as conn:
+        label, header, rows = sheets.class_table(conn, int(q["class_id"]), q.get("confirmed_only") == "1")
     keep = [i for i, h in enumerate(header) if h != "관찰기록 요약"]
     return {"label": label, "header": header, "rows": rows,
             "tsv": sheets.to_tsv([header[i] for i in keep], [[r[i] for i in keep] for r in rows])}
@@ -1602,16 +1607,17 @@ def export_table(h, q, b):
 
 @route("POST", "/api/export/xlsx")
 def export_xlsx(h, q, b):
-    path = sheets.export_xlsx(_int(b.get("class_id")))
+    path = sheets.export_xlsx(_int(b.get("class_id")), b.get("confirmed_only") is True)
     open_in_finder(path, reveal=True)
     return {"ok": True, "path": path, "name": os.path.basename(path)}
 
 
 @route("POST", "/api/export/csv")
 def export_csv(h, q, b):
-    conn = db.connect()
-    label, header, rows = sheets.class_table(conn, int(b["class_id"]))
-    conn.close()
+    with closing(db.connect()) as conn:
+        label, header, rows = sheets.class_table(conn, int(b["class_id"]), b.get("confirmed_only") is True)
+    if b.get("confirmed_only") is True:
+        label = "확정본_" + label
     path = os.path.join(platform_util.downloads_dir(), "세특_%s_%s.csv" % (label, datetime.date.today().isoformat()))
     with open(path, "w", encoding="utf-8") as f:
         f.write(sheets.to_csv(header, rows))

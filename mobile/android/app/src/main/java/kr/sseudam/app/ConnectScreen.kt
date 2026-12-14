@@ -80,9 +80,9 @@ fun ConnectScreen() {
                 TextButton({ manual = true }) { Text("연결 코드 붙여넣기") }
             }
             if (result.isNotEmpty()) Text(result, fontSize = 13.sp, color = if (result.startsWith("✓")) T.mint else T.coral)
-            Text("컴퓨터(맥·윈도우)의 쓰담 → 설정 → 📱 휴대폰 → QR을 찍으세요. 녹음·한 줄 메모·학생 기록이 저절로 오가요. 이 폰과 그 컴퓨터만 아는 열쇠로 암호화돼서, 중간 서버는 내용을 볼 수 없어요.",
+            Text("자동 전송 · 맥과 윈도우\n컴퓨터 쓰담 → 설정 → 휴대폰에서 QR을 찍으면 녹음·메모·학생 기록을 주고받아요. 먼저 가상 메모 한 줄로 ‘컴퓨터가 받음’을 확인해 보세요.",
                 fontSize = 12.sp, color = T.soft)
-            Text("📝 한 줄 메모: 홈의 ‘한 줄로 남기기’에 쓰거나 🎤로 말하면 글자로 바뀌어, 녹음처럼 연결된 컴퓨터로 같이 가요. 따로 설정할 건 없어요.",
+            Text("파일로 옮기기 · 글만 이동\n녹음 없이 글만 옮기려면 아래 ‘기록 파일 내보내기·가져오기’를 사용하세요.",
                 fontSize = 12.sp, color = T.ink)
             Text("🎙 다른 녹음 앱(갤럭시 녹음 등)으로 녹음했다면: 그 앱에서 녹음 → 공유 → ‘쓰담’을 고르면 쓰담에 담기고 컴퓨터로 가요.",
                 fontSize = 12.sp, color = T.ink)
