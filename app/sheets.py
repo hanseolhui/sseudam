@@ -93,8 +93,21 @@ def workbook(conn, class_id=None, confirmed_only=False):
         classes = db.rows(conn, "SELECT * FROM classes ORDER BY year DESC, semester DESC, grade, class_no, subject")
     sheets = []
     summary = []
+    # 학기가 달라도 학급 이름은 같을 수 있다(1학기 · 2학기의 「2학년 3반 과학」). 구글시트는 이름이 같은 시트를
+    # 하나로 덮어쓰므로, 겹치는 이름에는 학년도 · 학기를 붙여 따로 남긴다.
+    seen = {}
+    for c in classes:
+        seen[db.class_label(c).lower()] = seen.get(db.class_label(c).lower(), 0) + 1
+    used = set()
     for c in classes:
         label, header, rows = class_table(conn, c["id"], confirmed_only)
+        if seen.get(label.lower(), 0) > 1:
+            label = "%s (%s-%s학기)" % (label, c["year"], c["semester"])
+        base, i = label, 2
+        while label.lower() in used:
+            label = "%s (%d)" % (base, i)
+            i += 1
+        used.add(label.lower())
         n_areas = (len(header) - 5) // 3
         drafted = sum(1 for r in rows if any(r[3 + i * 3] for i in range(n_areas)))
         final = sum(1 for r in rows if all(r[5 + i * 3] == "확정" for i in range(n_areas)))
@@ -258,6 +271,14 @@ def drive_inbox_scan():
     for f in files:
         tmp = tempfile.mkdtemp(prefix="seteuk-in-")
         try:
+            conn = db.connect()
+            try:
+                seen = watcher._imported(conn, "drive", str(f["id"]))
+            finally:
+                conn.close()
+            if seen:   # 지난번에 담았지만 드라이브에 '받음' 표시를 못 한 파일 — 다시 담지 않고 표시만
+                _call("done_inbox", {"id": f["id"]})
+                continue
             data = base64.b64decode(_call("get_inbox_file", {"id": f["id"]}, timeout=300)["data"])
             name = os.path.basename(f.get("name") or "녹음.m4a")
             path = os.path.join(tmp, name)
@@ -265,8 +286,9 @@ def drive_inbox_scan():
                 fh.write(data)
             meta = f.get("meta") or {}
             rec_at = (meta.get("recorded_at") or "").replace("T", " ")[:16] or None
-            watcher.import_file(path, kind=meta.get("kind") or None, title=meta.get("title") or None,
-                                recorded_at=rec_at, copy=False)
+            rid = watcher.import_file(path, kind=meta.get("kind") or None, title=meta.get("title") or None,
+                                      recorded_at=rec_at, copy=False)
+            watcher._mark("drive", str(f["id"]), "ok", rid=rid)   # 아래 '받음' 표시가 실패해도 다음에 또 담지 않게
             _call("done_inbox", {"id": f["id"]})
             imported += 1
         except Exception as e:  # noqa
@@ -330,6 +352,8 @@ def restore_from_bytes(data):
             backupsafe.put_back(d, keep)
         d.close()
         db.init()  # 새 컬럼·설정 보충
+        import sync_text
+        sync_text.restamp_all()   # 복원한 기록이 다른 기기의 옛 '지움' 표시에 다시 지워지지 않게
         return {"ok": True, "counts": counts, "before": before,
                 "warning": "로그인 · 휴대폰 연결 · AI 키는 이 컴퓨터의 것을 그대로 두었습니다."}
     finally:

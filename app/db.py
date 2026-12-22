@@ -71,6 +71,8 @@ DEFAULT_SETTINGS = {
     "relay_devices": "",
     "relay_acks": "{}",          # 폰마다 받은 녹음 이름 (폰에 '컴퓨터가 받음' 알림 · 다시 보낸 것 한 번만 담기)
     "relay_doc_sig": "",
+    "relay_doc_at": "0",         # 휴대폰 상자에 기록을 마지막으로 올린 때 (중계가 오래된 것을 지우기 전에 다시 올림)
+    "text_sync": "1",            # 기기끼리 기록 맞추기 (0 = 끔)
     "install_id": "",
     "last_ping": "",
     "share_info": "0",              # 선생님 정보 보내기 = 개인정보 수집·이용 동의

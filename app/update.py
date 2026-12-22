@@ -114,6 +114,7 @@ def apply():
             m = re.search(r'VERSION\s*=\s*"([^"]+)"', f.read())
         if not m or vtuple(m.group(1)) != vtuple(latest):
             raise ValueError("업데이트 파일의 버전 정보가 맞지 않습니다.")
+        check_code(extract)
         target = os.path.join(CODE_DIR, latest)
         if os.path.exists(target):
             shutil.rmtree(target)
@@ -123,6 +124,22 @@ def apply():
         shutil.rmtree(tmpdir, ignore_errors=True)
     restart(os.path.join(CODE_DIR, latest, "app", "server.py"))
     return {"ok": True, "version": latest}
+
+
+def check_code(root):
+    """새 코드가 이 컴퓨터에서 읽히는지 갈아 끼우기 전에 본다.
+    읽히지 않는 코드로 바꾸면 쓰담이 다시 켜지지 않고, 화면에서 되돌릴 길도 없다."""
+    appdir = os.path.join(root, "app")
+    for name in sorted(os.listdir(appdir)):
+        if not name.endswith(".py"):
+            continue
+        path = os.path.join(appdir, name)
+        with open(path, "rb") as f:
+            src = f.read()
+        try:
+            compile(src, path, "exec")
+        except (SyntaxError, ValueError):
+            raise ValueError("새 버전 파일을 읽지 못했어요 (%s). 지금 버전을 그대로 씁니다. 잠시 뒤 다시 시도해 주세요." % name)
 
 
 def _cleanup_old(keep):
@@ -140,7 +157,15 @@ def restart(server_path):
         time.sleep(1.0)
         os.environ["SETEUK_NO_BROWSER"] = "1"
         if platform_util.IS_WIN:  # 윈도우에는 진짜 execv가 없음 → 새 프로세스를 띄우고 종료
-            subprocess.Popen([sys.executable, server_path], env=dict(os.environ), creationflags=0x00000008 | 0x00000200)
+            log = None   # 창 없는 파이썬은 출력할 곳이 없다 — 처음 켤 때처럼 기록 파일로 보낸다
+            try:
+                log = open(os.path.join(db.SUPPORT_DIR, "server.log"), "a", encoding="utf-8")
+                log.write("=== %s 업데이트 뒤 다시 시작: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), server_path))
+                log.flush()
+            except OSError:
+                log = None
+            subprocess.Popen([sys.executable, server_path], env=dict(os.environ), stdout=log, stderr=log,
+                             stdin=subprocess.DEVNULL, creationflags=0x00000008 | 0x00000200)
             os._exit(0)
         os.execv(sys.executable, [sys.executable, server_path])
     threading.Thread(target=go, daemon=True).start()

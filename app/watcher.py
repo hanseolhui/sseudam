@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 
 import db
 import pipeline
@@ -72,6 +73,11 @@ def _file_time(path):
 def create_recording(class_id=None, kind=None, title="", recorded_at=None, audio_src=None, transcript="",
                      original_name="", hint_text="", copy=True, auto=None, phone_meta=""):
     """기록 하나를 만든다. 학급은 지정값 → 제목/파일명(2-3, 2학년 3반) → 시간표 순으로 찾는다."""
+    # 맥 · iCloud 의 파일 이름은 한글이 자모로 풀려 있다(NFD). 그대로 두면 「2학년 3반」을 못 읽고,
+    # 검색에 안 걸리고, 휴대폰이 보낸 기록의 출처 이름과도 어긋난다.
+    title = unicodedata.normalize("NFC", title or "")
+    original_name = unicodedata.normalize("NFC", original_name or "")
+    hint_text = unicodedata.normalize("NFC", hint_text or "")
     recorded_at = recorded_at or datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     hint_text = hint_text or title or original_name
     kind = kind or ("상담" if "상담" in hint_text else "수업")
@@ -100,13 +106,42 @@ def create_recording(class_id=None, kind=None, title="", recorded_at=None, audio
     return rid
 
 
+_identity_cache = {}   # 경로 → ((크기, 고친 때), 지문) — 살피는 폴더의 큰 녹음을 20초마다 통째로 다시 읽지 않게
+
+
 def file_identity(path):
     import hashlib
+    st = os.stat(path)
+    sig = (st.st_size, getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9)))
+    hit = _identity_cache.get(path)
+    if hit and hit[0] == sig:
+        return hit[1]
     digest = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1024 * 1024), b""):
             digest.update(block)
+    if len(_identity_cache) > 3000:
+        _identity_cache.clear()
+    _identity_cache[path] = (sig, digest.hexdigest())
     return digest.hexdigest()
+
+
+def known_audio(digest):
+    """같은 소리 파일을 이미 담았으면 그 녹음 id(없으면 0), 처음 보는 것이면 None.
+    휴대폰이 같은 녹음을 iCloud 폴더와 QR 연결 두 길로 보내도 녹음함에는 하나만 생기게 한다."""
+    if not digest:
+        return None
+    conn = db.connect()
+    try:
+        seen = _imported(conn, "hash", digest)
+    finally:
+        conn.close()
+    return None if not seen else int(seen.get("recording_id") or 0)
+
+
+def remember_audio(digest, rid, via=""):
+    if digest and rid:
+        _mark("hash", digest, via, rid=rid)
 
 
 def auto_excluded(source, key):
@@ -119,11 +154,14 @@ def auto_excluded(source, key):
 
 def import_file(path, class_id=None, kind=None, title=None, recorded_at=None, auto=None, copy=True, automatic=False):
     """오디오/텍스트 파일을 보관함에 등록. 생성된 recording id 반환."""
-    if automatic and auto_excluded("file", file_identity(path)):
+    digest = file_identity(path) if automatic else ""
+    if automatic and auto_excluded("file", digest):
         return None
     ext = os.path.splitext(path)[1].lower()
+    if automatic and ext in AUDIO_EXTS and known_audio(digest) is not None:
+        return None   # 다른 길(QR 연결 · 다른 폴더)로 이미 담은 같은 녹음
     recorded_at = recorded_at or _file_time(path)
-    name = os.path.basename(path)
+    name = unicodedata.normalize("NFC", os.path.basename(path))
     title = title or os.path.splitext(name)[0]
     if ext in TEXT_EXTS:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
@@ -134,8 +172,11 @@ def import_file(path, class_id=None, kind=None, title=None, recorded_at=None, au
             os.remove(path)
         return rid
     text = extract_iphone_transcript(path) if ext in (".m4a", ".qta", ".mp4") else ""
-    return create_recording(class_id, kind, title, recorded_at, audio_src=path, transcript=text,
-                            original_name=name, copy=copy, auto=auto)
+    rid = create_recording(class_id, kind, title, recorded_at, audio_src=path, transcript=text,
+                           original_name=name, copy=copy, auto=auto)
+    if automatic:
+        remember_audio(digest, rid, "file")
+    return rid
 
 
 def _imported(conn, source, ext_id):

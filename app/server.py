@@ -1944,9 +1944,12 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "Seteuk/1.0"
 
     def log_message(self, fmt, *args):
-        if "/api/jobs" in (args[0] if args else ""):
+        if "/api/jobs" in str(args[0] if args else ""):
             return
-        sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))
+        try:   # 윈도우에서 창 없이 다시 켜지면 stderr 가 없다 — 기록을 못 남겨도 응답은 보내야 한다
+            sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))
+        except Exception:  # noqa
+            pass
 
     def _send(self, code, payload, ctype="application/json; charset=utf-8", extra=None):
         data = payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode("utf-8")

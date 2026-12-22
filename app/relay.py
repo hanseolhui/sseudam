@@ -208,7 +208,8 @@ def unpair(remote=True):
             _req("DELETE", "", c)
         except Exception:  # noqa
             pass
-    db.set_settings({"relay_channel": "", "relay_key": "", "relay_devices": "", "relay_acks": "{}"})
+    db.set_settings({"relay_channel": "", "relay_key": "", "relay_devices": "", "relay_acks": "{}",
+                     "relay_doc_sig": "", "relay_doc_at": "0", "relay_peer_sig": "", "relay_peer_at": "0"})
     _status.update(state="꺼짐")
 
 
@@ -230,11 +231,17 @@ def push_doc(doc):
     if not c:
         return False
     body = json.dumps({k: v for k, v in doc.items() if k != "updated_at"}, sort_keys=True, default=str)
-    sig = hashlib.sha256(body.encode()).hexdigest()
-    if db.get_settings().get("relay_doc_sig") == sig:
+    sig = hashlib.sha256((c[0] + "|" + body).encode()).hexdigest()   # 채널이 바뀌면(새 QR) 같은 기록도 다시 올림
+    s = db.get_settings()
+    try:
+        last = float(s.get("relay_doc_at") or 0)
+    except ValueError:
+        last = 0
+    # 바뀐 것이 없어도 사흘마다 다시 올림 — 중계는 오래된 것을 지우므로, 그 뒤에 연결한 휴대폰도 명단을 받게
+    if s.get("relay_doc_sig") == sig and time.time() - last < 3 * 86400:
         return False
     _req("PUT", "/phone/doc-pc.bin", c, seal(c[1], {"type": "doc"}, json.dumps(doc, ensure_ascii=False, default=str).encode("utf-8")))
-    db.set_settings({"relay_doc_sig": sig})
+    db.set_settings({"relay_doc_sig": sig, "relay_doc_at": str(time.time())})
     return True
 
 
@@ -276,10 +283,18 @@ def poll_once():
                     except Exception as e:  # noqa
                         print("[QR 연동] 기록 합치기 실패:", e)
             try:
-                meta, body = open_(c[1], _req("GET", "/pc/" + name, c, timeout=180))
-            except Exception as e:  # noqa — 열쇠가 다르거나 깨진 것은 지운다
+                blob = _req("GET", "/pc/" + name, c, timeout=180)
+            except Exception as e:  # noqa — 내려받다 끊긴 것은 중계에 그대로 두고 다음 차례에 다시 받는다
+                print("[QR 연동] 내려받지 못함 (다음에 다시):", name, e)
+                continue
+            try:
+                meta, body = open_(c[1], blob)
+            except ValueError as e:  # 열쇠가 다르거나 깨진 덩어리 — 다시 받아도 열 수 없으니 지운다
                 print("[QR 연동] 열지 못함:", name, e)
-                _req("DELETE", "/pc/" + name, c)
+                try:
+                    _req("DELETE", "/pc/" + name, c)
+                except Exception:  # noqa
+                    pass
                 continue
             if meta.get("device_name"):
                 devices.add(str(meta["device_name"])[:40])
@@ -287,7 +302,14 @@ def poll_once():
                 dev = _dev(meta)
                 rid = None
                 if name not in acks.get(dev, []):   # 폰이 다시 보낸 같은 녹음은 한 번만 담음
-                    rid = _import_recording(meta, body, auto=False)
+                    import watcher
+                    digest = hashlib.sha256(body).hexdigest() if body else ""
+                    dup = watcher.known_audio(digest)
+                    if dup is None:
+                        rid = _import_recording(meta, body, auto=False)
+                        watcher.remember_audio(digest, rid, "relay")
+                    else:   # iCloud 폴더로 먼저 담긴 같은 녹음 — 또 만들지 않고 휴대폰이 붙인 정보만 보탠다
+                        _merge_phone_copy(dup, meta)
                     # 담자마자 '받음'을 저장 — 아래 지우기·자동 정리가 실패해도 다음에 또 담지 않게
                     acks[dev] = (acks.get(dev, []) + [name])[-ACK_KEEP:]
                     db.set_settings({"relay_acks": json.dumps(acks)})
@@ -323,6 +345,27 @@ def poll_once():
 
 
 ACK_KEEP = 300   # 기기마다 기억할 '받은 녹음' 이름 수
+
+
+def _merge_phone_copy(rid, meta):
+    """이미 담긴 같은 녹음에, 휴대폰이 함께 보낸 정보(학생 이름표 · 고른 반) 가운데 비어 있는 것만 채운다."""
+    if not rid:
+        return
+    conn = db.connect()
+    try:
+        r = db.row(conn, "SELECT id, class_id, phone_meta FROM recordings WHERE id=?", (rid,))
+        if not r:
+            return
+        pm = phone_meta_json(meta)
+        if pm and not (r.get("phone_meta") or "").strip():
+            conn.execute("UPDATE recordings SET phone_meta=? WHERE id=?", (pm, rid))
+        if not r.get("class_id"):
+            cid = _phone_class(meta)
+            if cid:
+                conn.execute("UPDATE recordings SET class_id=? WHERE id=?", (cid, rid))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def _dev(meta):

@@ -122,6 +122,12 @@ def _hash(rec):
     return hashlib.sha1(json.dumps(rec, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
+def _after(now, st):
+    """새 도장은 앞선 도장보다 늦어야 한다 — 시계가 빠른 다른 기기가 찍어 둔 도장이 '미래'여도,
+    방금 여기서 고친 것이 그보다 뒤로 찍혀야 다음 맞추기에서 옛 내용으로 되돌아가지 않는다."""
+    return max(now, (st["updated_at"] or 0) + 0.001) if st else now
+
+
 def stamp(conn, local, now=None):
     """바뀐 기록에 updated_at을 찍고, 사라진 기록은 지움 표시. {tbl: {uid: (rec, updated_at, deleted)}} 반환."""
     now = now or time.time()
@@ -134,17 +140,19 @@ def stamp(conn, local, now=None):
             h = _hash(rec)
             st = state[t].get(u)
             if not st or st["hash"] != h or st["deleted"]:
+                ts = _after(now, st)
                 conn.execute("INSERT OR REPLACE INTO sync_state(tbl, uid, hash, updated_at, deleted) VALUES (?,?,?,?,0)",
-                             (t, u, h, now))
-                out[t][u] = (rec, now, 0)
+                             (t, u, h, ts))
+                out[t][u] = (rec, ts, 0)
             else:
                 out[t][u] = (rec, st["updated_at"], 0)
         for u, st in state[t].items():
             if u in local[t]:
                 continue
             if not st["deleted"]:
-                conn.execute("UPDATE sync_state SET deleted=1, updated_at=? WHERE tbl=? AND uid=?", (now, t, u))
-                out[t][u] = (None, now, 1)
+                ts = _after(now, st)
+                conn.execute("UPDATE sync_state SET deleted=1, updated_at=? WHERE tbl=? AND uid=?", (ts, t, u))
+                out[t][u] = (None, ts, 1)
             else:
                 out[t][u] = (None, st["updated_at"], 1)
     return out
@@ -182,6 +190,26 @@ def merge_remote(docs):
     return best
 
 
+TRASH_KIND = {"classes": "class", "students": "student"}
+
+
+def _remove(conn, t, u):
+    """다른 기기에서 지운 기록을 여기서도 지운다. 학급 · 학생은 딸린 기록 · 초안이 함께 사라지므로
+    바로 지우지 않고 휴지통에 담아, 잘못 지운 것이면 30일 안에 되살릴 수 있게 한다."""
+    row = db.row(conn, "SELECT id FROM %s WHERE uid=?" % t, (u,))
+    if not row:
+        return False   # 학급 · 학생을 지울 때 이미 함께 지워짐
+    kind = TRASH_KIND.get(t)
+    if kind:
+        import trash
+        tid = trash.move(conn, kind, row["id"])
+        if tid:
+            conn.execute("UPDATE trash SET detail = detail || ' · 다른 기기에서 지움' WHERE id=?", (tid,))
+            return True
+    conn.execute("DELETE FROM %s WHERE id=?" % t, (row["id"],))
+    return True
+
+
 def apply_remote(conn, mine, remote):
     changed = 0
     for t in TABLES:
@@ -191,8 +219,7 @@ def apply_remote(conn, mine, remote):
             if cur and cur[1] >= ts:
                 continue
             if r.get("deleted"):
-                if cur and not cur[2]:
-                    conn.execute("DELETE FROM %s WHERE uid=?" % t, (u,))
+                if cur and not cur[2] and _remove(conn, t, u):
                     changed += 1
                 conn.execute("INSERT OR REPLACE INTO sync_state(tbl, uid, hash, updated_at, deleted) VALUES (?,?,?,?,1)",
                              (t, u, "", ts))
@@ -203,6 +230,19 @@ def apply_remote(conn, mine, remote):
                              (t, u, _hash(_normalized(conn, t, u, rec)), ts))
                 changed += 1
     return changed
+
+
+def restamp_all():
+    """지금 있는 기록을 모두 '방금 고친 것'으로 다시 찍히게 한다 (백업을 복원한 직후에 부름).
+    그러지 않으면, 복원 전에 지웠던 기록의 '지움' 표시가 휴대폰 · 다른 컴퓨터에 남아 있다가
+    다음 맞추기(20초 안)에 복원한 기록을 다시 지운다."""
+    conn = db.connect()
+    try:
+        migrate(conn)
+        conn.execute("UPDATE sync_state SET hash='' WHERE deleted=0")
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def _normalized(conn, t, u, rec):

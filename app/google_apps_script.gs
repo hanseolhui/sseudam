@@ -19,7 +19,7 @@
  */
 var TOKEN = '';            // 컴퓨터 프로그램용 (모든 기능)
 var UPLOAD_TOKEN = '';     // 휴대폰 앱용 (녹음 올리기만 가능)
-var SCRIPT_VERSION = 4;
+var SCRIPT_VERSION = 5;
 var INBOX_FOLDER = '쓰담 녹음함';
 var BACKUP_FOLDER = '쓰담 백업';
 var REGISTRY = '_쓰담';
@@ -104,7 +104,8 @@ function backup_(data) {
   var keep = data.keep || 30;
   var files = [];
   var it = f.getFiles();
-  while (it.hasNext()) files.push(it.next());
+  // 쓰담이 올린 백업(쓰담-백업-….zip)만 센다 — 같은 폴더에 선생님이 따로 넣어 둔 파일은 건드리지 않는다
+  while (it.hasNext()) { var x = it.next(); if (/^쓰담-백업-.*\.zip$/.test(x.getName())) files.push(x); }
   files.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
   files.slice(keep).forEach(function (x) { x.setTrashed(true); });
   return { ok: true, version: SCRIPT_VERSION, url: file.getUrl() };

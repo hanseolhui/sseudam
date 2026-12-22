@@ -19,8 +19,13 @@ def diagnostics():
     import namemask
     import telemetry
     p = telemetry.payload()
-    for k in ("id", "email", "name", "school", "share"):
+    # 문제를 푸는 데 필요 없는 것은 보내지 않는다 (연락처 · 지역 · 맡은 학년 · 과목 등)
+    for k in ("id", "email", "name", "school", "share", "phone", "region_sido", "region_sigungu", "homeroom",
+              "subjects", "grades", "org_type", "school_level", "marketing"):
         p.pop(k, None)
+    p = {k: v for k, v in p.items() if not str(k).startswith("_")}
+    home = os.path.expanduser("~")
+    tidy = lambda text: text.replace(home, "~") if home and len(home) > 3 else text   # 경로 속 사용자 이름
     s = db.get_settings()
     conn = db.connect()
     try:
@@ -34,7 +39,7 @@ def diagnostics():
     lines.append("")
     lines.append("[최근 실패한 작업 — 학생 이름은 가림]")
     for j in jobs:
-        lines.append("%s %s: %s" % (j["created_at"], j["op"], m.mask(j["message"] or "")))
+        lines.append("%s %s: %s" % (j["created_at"], j["op"], tidy(m.mask(j["message"] or ""))))
     return "\n".join(lines)
 
 
