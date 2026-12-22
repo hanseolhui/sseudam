@@ -2092,8 +2092,8 @@ async function viewSettings(section) {
       </div>
       <div class="card" data-pane="data" id="help-card" style="grid-column:1 / -1;order:4">
         <div class="section-title"><h2>📮 도움 · 소식 받기</h2></div>
-        <p class="help" style="margin-top:-4px">문제가 생겼을 때 도와드리고 업데이트를 맞춰 드리려고, 하루 한 번 <b>컴퓨터 사양과 쓰담 사용 정보</b>를 보내요. <b>학생 이름·기록·녹음은 절대 보내지 않아요.</b> <a href="${PRIVACY_URL}" target="_blank">개인정보 처리방침</a></p>
-        <label class="check"><input type="checkbox" id="telemetry" ${s.telemetry !== '0' ? 'checked' : ''}> 사용 정보 보내기 (익명 · 컴퓨터 사양 · 버전 · 고른 AI · 학급·학생·기록 개수)</label>
+        <p class="help" style="margin-top:-4px">문제가 생겼을 때 도와드리고 업데이트를 맞춰 드리려고, 하루 한 번 <b>컴퓨터 사양과 쓰담 사용 정보</b>를 보내요. <b>여기에는 학생 이름 · 기록 · 녹음이 들어가지 않아요.</b> <a href="${PRIVACY_URL}" target="_blank">개인정보 처리방침</a></p>
+        <label class="check"><input type="checkbox" id="telemetry" ${s.telemetry !== '0' ? 'checked' : ''}> 사용 정보 보내기 (이름 없이 설치 번호로 · 컴퓨터 사양 · 버전 · 고른 AI · 학급·학생·기록 개수 · 초안 통계)</label>
         <p class="help" style="margin-top:8px">이름 · 학교 · 연락처 같은 선생님 정보는 <b>선생님</b> 탭에서 적고 동의한 경우에만 함께 보내요.</p>
         <div style="margin-top:8px"><button class="sm ghost" id="tm-preview">보내는 내용 그대로 보기</button></div>
         <pre id="tm-out" class="small hidden" style="white-space:pre-wrap;background:var(--bg-2, var(--panel));padding:10px;border-radius:10px;margin-top:8px"></pre>
@@ -2366,7 +2366,7 @@ async function viewSettings(section) {
       try {
         const r = await api('/api/plus/verify', { email: plusEmail, code: ($('#plus-code') || {}).value || '' }, { silent: true });
         plusCodeSent = false;
-        toast(r.sub && r.sub.active ? '쓰담 플러스로 바꿨어요 ✓ 이제 녹음만 하면 돼요' : '로그인했어요 ✓');
+        toast(r.sub && r.sub.active ? '쓰담 플러스로 바꿨어요 ✓' : '로그인했어요 ✓');
         flashSaved($('#ai-tiles')); aiLoad(); updateModeBadge();
       } catch (e) { say(`<span class="bad-text">${esc(e.message)}</span>`); }
     };
@@ -2378,7 +2378,7 @@ async function viewSettings(section) {
         const s = await api('/api/plus?refresh=0', undefined, { silent: true }).catch(() => ({}));
         if (!s.loggedIn) return;
         clearInterval(plusWait); plusFresh = false;
-        toast(s.sub && s.sub.active ? '쓰담 플러스로 바꿨어요 ✓ 이제 녹음만 하면 돼요' : '로그인했어요 ✓');
+        toast(s.sub && s.sub.active ? '쓰담 플러스로 바꿨어요 ✓' : '로그인했어요 ✓');
         flashSaved($('#ai-tiles')); aiLoad(); updateModeBadge();
       }, 2000);
     };
@@ -2696,7 +2696,7 @@ async function whisperBanner(el) {
     <div class="section-title"><h2>🎙 받아쓰기 모델 설치 (처음 한 번)</h2>
       ${dl ? `<span class="small"><div class="bar" style="width:200px;display:inline-flex"><div class="b1" style="width:${pct}%"></div></div> ${pct}% 내려받는 중</span>`
            : `<button class="primary" id="wb-go">지금 내려받기 (550MB)</button>`}</div>
-    <p class="muted small" style="margin:0">녹음을 <b>이 컴퓨터 안에서</b> 글자로 바꾸는 Whisper 모델입니다. 인터넷·API 키·비용 없이 동작하고 녹음이 외부로 나가지 않습니다.
+    <p class="muted small" style="margin:0">녹음을 <b>이 컴퓨터 안에서</b> 글자로 바꾸는 Whisper 모델입니다. 받아 둔 뒤에는 인터넷·API 키·비용 없이 동작하고, 이 방식으로 받아쓸 때는 녹음을 밖으로 보내지 않습니다.
     ${m.download && m.download.status === 'error' ? `<br><span class="bad-text">${esc(m.download.error)}</span>` : ''} 설치가 끝나면 기다리던 녹음이 자동으로 받아써집니다.</p></div>`;
   if ($('#wb-go', el)) $('#wb-go', el).onclick = async () => { await api('/api/whisper/download', { id: 'turbo-q5' }); whisperBanner(el); };
   if (dl) setTimeout(() => { if (document.body.contains(el)) whisperBanner(el); }, 1500);
@@ -3054,7 +3054,7 @@ function showOnboarding(s) {
   const kindNow = () => obOrgKind(st.profile ? st.profile.org_type : s.org_type);
   const steps = {
     1: () => `<h2>👋 쓰담에 오신 것을 환영합니다</h2><p style="margin:-4px 0 8px;color:var(--accent);font-weight:600">말로 담고, 글로 씁니다</p>
-      <p class="muted">수업·상담 중 말로 남긴 관찰을 학생별로 모아, 학기말 세특·행동특성·창체 초안을 빠르게 만드는 도구입니다. 1분이면 준비됩니다.</p>
+      <p class="muted">수업·상담 중 말로 남긴 관찰을 학생별로 모아, 학기말 세특·행동특성·창체 초안을 빠르게 만드는 도구입니다. 몇 가지만 정하면 바로 시작할 수 있어요.</p>
       <h3 style="margin:14px 0 4px">선생님 정보 <span class="small muted">(모두 선택 · 비워 두고 넘어가도 돼요)</span></h3>
       ${profileFields(Object.assign({}, s, st.profile || {}), 'ob-')}`,
     2: () => {
