@@ -2035,8 +2035,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)})
             except Exception as e:  # noqa
                 traceback.print_exc()
-                return self._send(500, {"error": "서버 오류: %s" % e})
-        self._send(404, {"error": "not found"})
+                return self._send(500, {"error": "처리하다가 문제가 생겼어요. 한 번 더 해 보세요. (%s)" % e})
+        self._send(404, {"error": "쓰담이 모르는 요청이에요. 창을 새로 고친 뒤 다시 해 보세요."})
 
     def _serve_static(self, path):
         if path in ("", "/"):

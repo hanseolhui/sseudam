@@ -502,7 +502,7 @@ def auto_process(rid, force=False):
         if use_whisper(settings):
             import whisper
             if whisper.available():
-                enqueue("transcribe", {"recording_id": rid, "chain": True}, "내 맥에서 받아쓰기 #%d" % rid)
+                enqueue("transcribe", {"recording_id": rid, "chain": True}, "이 컴퓨터에서 받아쓰기 #%d" % rid)
             else:
                 conn = db.connect()
                 _set_rec(conn, rid, status="보관됨", error="받아쓰기 모델을 내려받으면 자동으로 글자로 바뀝니다 (설정 → 받아쓰기 엔진)")
@@ -519,7 +519,7 @@ def auto_process(rid, force=False):
         if from_phone and settings.get("rewhisper_phone", "1") == "1" and use_whisper(settings):
             import whisper
             if whisper.available():
-                enqueue("transcribe", {"recording_id": rid, "chain": True}, "내 맥에서 다시 받아쓰기 #%d" % rid)
+                enqueue("transcribe", {"recording_id": rid, "chain": True}, "이 컴퓨터에서 다시 받아쓰기 #%d" % rid)
                 return
         segment_after_transcript(rid, settings)
 
@@ -576,7 +576,7 @@ def segment_after_transcript(rid, settings=None):
         enqueue("segment", {"recording_id": rid}, "학생별 분리 #%d" % rid)
     elif eng in ("apple", "local"):
         enqueue("segment_local", {"recording_id": rid, "engine": eng},
-                "%s 학생별 분리 #%d" % ("기기 안 AI" if eng == "apple" else "내 맥 AI", rid))
+                "%s 학생별 분리 #%d" % ("기기 안 AI" if eng == "apple" else "이 컴퓨터의 AI", rid))
     else:
         try:
             rule_segment(rid)
@@ -1016,7 +1016,7 @@ def _run_whisper(params, job_id=None):
     def progress(p):
         if p >= last[0] + 5:
             last[0] = p
-            _set_job_msg(job_id, "내 맥에서 받아쓰는 중 %d%%" % p)
+            _set_job_msg(job_id, "이 컴퓨터에서 받아쓰는 중 %d%%" % p)
     text = whisper.transcribe(r["audio_path"], students, r["kind"], on_progress=progress)
     return apply_transcript(rid, text, params.get("chain"))
 

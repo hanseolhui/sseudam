@@ -77,7 +77,7 @@ function sync_(sheets, keepOthers) {
     if (!prot.length) sh.protect().setWarningOnly(true).setDescription('쓰담 자동 반영 시트');
   });
   if (!keepOthers) {
-    // 예전에 쓰담가 만든 시트 중 지금 없는 학급 시트 정리
+    // 예전에 쓰담이 만든 시트 중 지금 없는 학급 시트 정리
     var reg = ss.getSheetByName(REGISTRY);
     var prev = reg ? reg.getRange('A:A').getValues().map(function (r) { return r[0]; }).filter(String) : [];
     prev.forEach(function (n) {

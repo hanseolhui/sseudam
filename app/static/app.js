@@ -1054,7 +1054,7 @@ async function uploadFiles(files) {
     q.set('filename', f.name);
     try { await api('/api/recordings/upload?' + q.toString(), f); ok++; } catch (e) { /* toast 표시됨 */ }
   }
-  toast(`${ok}개 파일을 보관했습니다`);
+  if (ok) toast(ok === files.length ? `${ok}개 파일을 보관했습니다` : `${files.length}개 중 ${ok}개를 보관했습니다. 나머지는 다시 올려 주세요`);
   pollJobs(true);
   router(true);
 }
@@ -1649,7 +1649,7 @@ async function viewStudent(id, areaParam) {
   const notesInArea = d.notes.filter(n => n.area_eff === area.id);
   const sib = x => `#/student/${x.id}${multi ? '/' + area.id : ''}`;
   view.innerHTML = `
-    <div class="page-head"><div><a href="#/class/${c.id}" class="back-btn" aria-label="${esc(c.label)}(으)로 돌아가기"><span aria-hidden="true">←</span> ${esc(c.label)}</a>
+    <div class="page-head"><div><a href="#/class/${c.id}" class="back-btn" aria-label="${esc(c.label)} 화면으로 돌아가기"><span aria-hidden="true">←</span> ${esc(c.label)}</a>
       <h1>${s.number ?? ''}${c.kind === '동아리' ? ' ' : '번 '}${esc(s.name)}</h1><div class="muted small">${s.aliases ? '별칭: ' + esc(s.aliases) + ' · ' : ''}${s.memo ? '메모: ' + esc(s.memo) : ''}</div></div>
       <div class="actions">
         ${prev ? `<a class="btn" href="${sib(prev)}">← ${esc(prev.name)}</a>` : ''}
@@ -2322,11 +2322,11 @@ async function viewSettings(section) {
           <div class="small muted" style="margin-top:6px">학교에서 학교 코드를 받았다면 <a href="https://apps.seoriarts.com/sseudam/school" target="_blank">학교 코드로 좌석 받기 ↗</a>를 먼저 한 뒤 같은 이메일로 로그인해 주세요.</div></div>`;
       } else if (plusOn) {
         const u = plusSt.sub;
-        const school = u.plan === 'school';                 // 학교 계약으로 받은 좌석
+        const school = u.plan === 'school';                 // 학교 계약으로 받은 이용권
         const renew = !u.autoRenew && u.plan !== 'staff' && !school;   // 자동 결제가 없으면 연장하기 (미리 사도 남은 기간 뒤에 이어 붙음)
         d = `<div class="spec">💜 <b>${esc(plusSt.email)}</b> · ${esc(u.planName)} · <b>${ymd(u.endsAt)}</b>까지 (<b${renew && (u.daysToEnd ?? u.daysLeft) <= 7 ? ' style="color:var(--amber)"' : ''}>${u.daysToEnd ?? u.daysLeft}일 남음</b>)${u.autoRenew ? ' · 자동 결제' : ''}
           <div class="small muted" style="margin-top:4px">AI 초안 ${(u.cap || 0) >= 1e8 ? '무제한' : Math.max(0, (u.cap || 0) - (u.used || 0)).toLocaleString() + '회 남음'}${(u.deepCap || 0) > 0 ? ' · 정성 초안 ' + ((u.deepCap || 0) >= 1e8 ? '무제한' : Math.max(0, (u.deepCap || 0) - (u.deepUsed || 0)) + '회 남음') : ''} · 등록된 컴퓨터 ${plusSt.devices.length}/${plusSt.deviceLimit}대 (${plusSt.devices.map(x => esc(x.device_name)).join(', ')})${plusSt.offline ? ' · 지금은 서버 확인이 안 돼서 마지막 상태를 보여요' : ''}</div>
-          <div class="small muted" style="margin-top:4px">${school ? '학교에서 받은 좌석이에요. 좌석에 대한 문의는 학교 담당 선생님께 해 주세요.' : '새 구독과 구매 복원은 구매한 스토어의 쓰담 앱에서 진행해요. 같은 이메일로 로그인해 주세요.'}</div>
+          <div class="small muted" style="margin-top:4px">${school ? '학교에서 받은 이용권이에요. 이용권에 대한 문의는 학교 담당 선생님께 해 주세요.' : '새 구독과 구매 복원은 구매한 스토어의 쓰담 앱에서 진행해요. 같은 이메일로 로그인해 주세요.'}</div>
           <div class="row" style="margin-top:8px">${choice !== 'plus' ? '<button class="sm primary shrink" id="plus-use">쓰담 플러스로 쓰기</button>' : ''}<a class="btn sm shrink" href="https://apps.seoriarts.com/sseudam/plus" target="_blank">구독·결제 관리 ↗</a><button class="sm ghost shrink" id="plus-out">이 컴퓨터 로그아웃</button></div></div>`;
       } else {
         d = `<div class="spec">💜 <b>이용권을 연결해 주세요</b>
@@ -2404,8 +2404,7 @@ async function viewSettings(section) {
     if (tile) { tile.classList.remove('pop'); void tile.offsetWidth; tile.classList.add('pop'); }
     try {
       const r = await api('/api/ai/choose', { choice, provider });
-      const nm = choice === 'gemini' ? r.provider_label + '(으)로' : ENG_NAME[choice];
-      toast(`${nm} 바꿨어요 ✓`);
+      toast(choice === 'gemini' ? `${r.provider_label} 쪽으로 바꿨어요 ✓` : `${ENG_NAME[choice]} 바꿨어요 ✓`);
       flashSaved(tile);
       if (choice === 'gemini' && !r.has_key) setTimeout(() => $('#key') && $('#key').focus(), 300);
     } catch (e) { /* 오류 토스트 */ }
@@ -2876,13 +2875,13 @@ async function checkUpdateBanner() {
       b.classList.remove('hidden');
       $('#ub-x').onclick = () => b.classList.add('hidden');
       $('#ub-app').onclick = async () => {
-        modal('<h2>새 앱 설치 중…</h2><p>잠시 후 쓰담이 새 창으로 다시 열립니다. 이 브라우저 창은 닫아도 됩니다.</p>');
+        modal('<h2>새 앱 설치 중…</h2><p>잠시 후 쓰담이 새 창으로 다시 열립니다. 지금 이 창은 닫아도 됩니다.</p>');
         try { await api('/api/update/install_app', {}); } catch (e) { closeModal(); }
       };
       return;
     }
     if (u.available && u.latest !== updLater) {
-      b.innerHTML = `<b>새 버전 ${esc(u.latest)}이(가) 나왔습니다.</b> <button class="sm primary" id="ub-go">지금 업데이트</button> <button class="sm" id="ub-set">업데이트 설정 열기</button> <button class="sm ghost" id="ub-x">나중에</button>
+      b.innerHTML = `<b>새 버전이 나왔습니다 (${esc(u.latest)}).</b> <button class="sm primary" id="ub-go">지금 업데이트</button> <button class="sm" id="ub-set">업데이트 설정 열기</button> <button class="sm ghost" id="ub-x">나중에</button>
         ${u.notes ? `<div class="notes">${esc(u.notes)}</div>` : ''}`;
       b.dataset.kind = 'avail'; b.classList.remove('hidden');
       $('#ub-go').onclick = () => runUpdate(u);
