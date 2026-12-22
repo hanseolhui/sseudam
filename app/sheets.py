@@ -150,17 +150,28 @@ def export_xlsx(class_id=None, confirmed_only=False):
     return path
 
 
+def as_text(v):
+    """표 프로그램이 수식으로 읽는 글자(= + - @)로 시작하는 글은 앞에 빈칸 하나를 둔다.
+    '- 발표 잘함'처럼 줄표로 시작한 기록이 엑셀에서 #NAME? 으로 바뀌지 않게. 숫자('-3')는 그대로."""
+    if isinstance(v, str) and v[:1] in "=+-@":
+        try:
+            float(v)
+        except ValueError:
+            return " " + v
+    return v
+
+
 def to_csv(header, rows):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(header)
-    w.writerows(rows)
+    w.writerows([as_text(v) for v in r] for r in rows)
     return "﻿" + buf.getvalue()  # 엑셀 한글 깨짐 방지 BOM
 
 
 def to_tsv(header, rows):
     def cell(v):
-        v = str(v)
+        v = str(as_text(v))
         if any(ch in v for ch in "\t\n\""):
             v = '"' + v.replace('"', '""') + '"'
         return v

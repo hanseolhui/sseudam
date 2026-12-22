@@ -183,5 +183,14 @@ class RestoreSafetyTests(unittest.TestCase):
         self.assertEqual(table[0][3], "남긴 글")   # 확정본만 내보내기는 지금 확정한 글
 
 
+class TableTextTests(unittest.TestCase):
+    def test_notes_that_start_with_a_dash_are_not_read_as_formulas(self):
+        import csv, io, sheets
+        rows = [[1, "김가람", "- 발표를 자원함", -3, "-2.5", "=SUM(A1)", "@모둠장", "+ 질문 많음", "평소처럼 성실함"]]
+        back = list(csv.reader(io.StringIO(sheets.to_csv(["a"] * 9, rows).lstrip("\ufeff"))))[1]
+        self.assertEqual(back, ["1", "김가람", " - 발표를 자원함", "-3", "-2.5", " =SUM(A1)", " @모둠장", " + 질문 많음", "평소처럼 성실함"])
+        self.assertEqual(sheets.to_tsv(["a", "b"], [["- 발표", "-3"]]), "a\tb\n - 발표\t-3")
+
+
 if __name__ == '__main__':
     unittest.main()
