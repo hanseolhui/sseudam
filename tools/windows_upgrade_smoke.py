@@ -13,6 +13,9 @@ import wave
 TABLES = ("classes", "students", "recordings", "notes", "drafts")
 PRESERVED = ("backup_folder", "backup_audio", "backup_folder_last", "backup_audio_last",
              "teacher_name", "sheets_auto", "drive_backup", "auto_update", "text_sync")
+# 옛 판이 저장하지 못하던 설정을 새 판이 기본값으로 채우는 것은 «바뀐 것»이 아니다.
+# text_sync: 1.10.41 까지는 저장되지 않아(끄기가 안 됨) 늘 켜져 있었다. 1.10.42 부터 기본값 «켬»으로 저장한다.
+ADDED_DEFAULTS = {"text_sync": "1"}
 
 
 def api(path, body=None):
@@ -36,6 +39,15 @@ def snapshot(data):
     return {"rows": tables, "settings": {key: settings.get(key) for key in PRESERVED},
             "audio_sha256": digest(data / "audio" / "2099" / "01" / "synthetic-upgrade.wav"),
             "existing_backup_sha256": digest(data.parent / "synthetic-cloud-folder" / "keep-existing.txt")}
+
+
+def changed_settings(before, after):
+    """업그레이드 전후로 달라진 설정 {이름: [기대, 실제]}. 옛 판에 값이 없던 설정이 새 기본값이 된 것은 뺀다."""
+    expected = dict(before)
+    for key, default in ADDED_DEFAULTS.items():
+        if expected.get(key) is None:
+            expected[key] = default
+    return {key: [expected.get(key), after.get(key)] for key in PRESERVED if after.get(key) != expected.get(key)}
 
 
 def prepare(installed, data):
@@ -97,7 +109,9 @@ def verify(data, baseline):
         assert len(actual) == len(rows), "Row count changed: " + table
         for old, new in zip(rows, actual):
             assert all(new.get(key) == value for key, value in old.items()), "Stored record changed: " + table
-    for key in ("settings", "audio_sha256", "existing_backup_sha256"):
+    changed = changed_settings(before["snapshot"]["settings"], after["settings"])
+    assert not changed, "Upgrade changed settings: " + json.dumps(changed, ensure_ascii=False)
+    for key in ("audio_sha256", "existing_backup_sha256"):
         assert after[key] == before["snapshot"][key], "Upgrade changed " + key
     backup = api("/api/backup-folder")
     assert Path(backup["folder"]).resolve() == data.parent / "synthetic-cloud-folder", backup
