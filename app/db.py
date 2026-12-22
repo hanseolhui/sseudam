@@ -257,11 +257,41 @@ CREATE INDEX IF NOT EXISTS idx_drafts_student ON drafts(student_id);
 """
 
 
+_scope = threading.local()
+
+
+def begin_scope():
+    """요청 하나를 처리하는 동안 이 스레드가 여는 연결을 적어 둔다."""
+    _scope.conns = []
+
+
+def end_scope():
+    """요청이 끝나면 아직 열려 있는 연결을 닫는다. 처리 중 오류가 나서 닫지 못한 연결이 쓰기 잠금을 쥔 채 남으면,
+    프로그램을 다시 켤 때까지 모든 저장이 'database is locked' 로 실패한다."""
+    conns, _scope.conns = getattr(_scope, "conns", None), None
+    for c in conns or []:
+        try:
+            c.close()
+        except Exception:  # noqa
+            pass
+
+
 def connect():
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    held = getattr(_scope, "conns", None)
+    if held is not None:
+        held.append(conn)
     return conn
+
+
+# 줄만 서 있다가 멈춘 녹음은 하던 일이 없으니 오류가 아니다 — 줄 서기 전 모습으로 돌려 다시 누를 수 있게 한다
+REST_WAITING_SQL = """UPDATE recordings SET error='', status = CASE
+    WHEN EXISTS (SELECT 1 FROM unmatched u WHERE u.recording_id=recordings.id) THEN '확인필요'
+    WHEN EXISTS (SELECT 1 FROM notes n WHERE n.recording_id=recordings.id) THEN '완료'
+    WHEN TRIM(COALESCE(transcript,'')) <> '' THEN '전사완료' ELSE '보관됨' END
+    WHERE status='대기중'"""
 
 
 def _migrate_legacy_data():
@@ -301,6 +331,7 @@ def init():
     # 비정상 종료로 '진행중'에 남은 작업 정리
     conn.execute("UPDATE jobs SET status='실패', message='프로그램 재시작으로 중단됨' WHERE status IN ('대기','진행중')")
     conn.execute("UPDATE recordings SET status='오류', error='프로그램 재시작으로 중단됨' WHERE status IN ('전사중','분리중')")
+    conn.execute(REST_WAITING_SQL)   # 작업은 위에서 실패로 정리됐는데 녹음만 '대기중'에 남으면 단추가 영영 안 눌린다
     conn.commit()
     conn.close()
     daily_backup()

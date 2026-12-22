@@ -28,6 +28,9 @@ CONNECTIONS = (
 GOOGLE = ("sheets_url", ("sheets_url", "sheets_token", "upload_token"))
 
 LEFT_OUT = tuple(k for _, keys in CONNECTIONS for k in keys)
+# 보내기 동의처럼 켜고 끄는 선택. 복원으로는 켜지지 않는다 — 지금 이 컴퓨터와 백업 양쪽에서 켜져 있을 때만 켠 채로 둔다.
+# (이 컴퓨터에서 꺼 둔 것이 옛 백업 때문에 되살아나지 않고, 옛 컴퓨터에서 꺼 둔 것이 새 컴퓨터의 기본값 때문에 켜지지도 않게)
+CHOICES = ("telemetry", "share_info", "marketing_ok", "voicememo_enabled")
 
 
 def scrub(path):
@@ -38,6 +41,8 @@ def scrub(path):
         with conn:
             for k in LEFT_OUT:
                 conn.execute("UPDATE settings SET value=? WHERE key=?", (db.DEFAULT_SETTINGS.get(k, ""), k))
+            # 기기 이름표는 컴퓨터마다 달라야 한다 — 백업에 실려 다른 컴퓨터로 가면 두 컴퓨터가 서로의 기록을 '내 것'으로 보고 받지 않는다
+            conn.execute("DELETE FROM settings WHERE key='device_id'")
         conn.execute("VACUUM")
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     finally:
@@ -57,10 +62,18 @@ def remember(conn):
             keep.update({k: now.get(k, db.DEFAULT_SETTINGS.get(k, "")) for k in keys})
         elif now.get(marker):
             keep.update({k: now[k] for k in keys if k in now})
+    keep.update({k: now.get(k, db.DEFAULT_SETTINGS.get(k, "0")) for k in CHOICES})
+    keep["device_id"] = now.get("device_id") or ""   # 이 컴퓨터의 기기 이름표 (없으면 복원 뒤 새로 만든다)
     return keep
 
 
 def put_back(conn, keep):
     """복원 뒤에: remember 로 담아 둔 이 컴퓨터의 연결을 다시 넣는다."""
     for k, v in keep.items():
+        if k == "device_id" and not v:
+            conn.execute("DELETE FROM settings WHERE key='device_id'")
+            continue
+        if k in CHOICES:
+            cur = conn.execute("SELECT value FROM settings WHERE key=?", (k,)).fetchone()
+            v = "1" if v == "1" and cur and cur[0] == "1" else "0"
         conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)", (k, v))

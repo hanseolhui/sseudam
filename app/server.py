@@ -449,6 +449,16 @@ def roster_plan(conn, cid, text):
     names = {r["name"] for r in rows}
     parsed = parse_roster(text)
     taken = set(by_no) | {n for n, _ in parsed if n is not None}   # 번호를 쓴 줄의 번호는 자동 번호가 피함
+    # 번호가 밀린 명단(앞에 한 명이 들어와 모두 한 칸씩 밀림)에서는, 그 번호에 있던 학생이 다른 번호로 옮겨 간다.
+    # 이것을 '이름 바꿈'으로 보면 옮겨 간 학생의 기록 · 초안이 새 학생 것이 되어 버린다.
+    pasted_no = {}
+    for n, nm in parsed:
+        if n is not None and nm not in pasted_no:
+            pasted_no[nm] = n
+    twice = {r["name"] for r in rows if sum(1 for x in rows if x["name"] == r["name"]) > 1}
+
+    def moving(r):
+        return r["name"] not in twice and r["name"] in pasted_no and pasted_no[r["name"]] != r["number"]
     nxt = max([r["number"] or 0 for r in rows] + [0]) + 1
     plan, seen = [], set()
     for num, name in parsed:
@@ -465,7 +475,7 @@ def roster_plan(conn, cid, text):
             taken.add(num)
         elif name in names:
             cur = next(r for r in rows if r["name"] == name)
-            if cur["number"] != num and num not in by_no:   # 같은 학생, 번호만 바뀜 (전학 등으로 번호가 밀린 명단)
+            if cur["number"] != num and (num not in by_no or moving(by_no[num])):   # 같은 학생, 번호만 바뀜 (전학 등으로 번호가 밀린 명단)
                 plan.append({"number": num, "name": name, "action": "renumber", "id": cur["id"], "old": cur["number"]})
             else:   # 그 번호에 다른 학생이 있으면 같은 이름을 하나 더 만들지 않음
                 plan.append({"number": cur["number"], "name": name, "action": "skip"})
@@ -473,6 +483,8 @@ def roster_plan(conn, cid, text):
         ex = by_no.get(num)
         if ex and ex["name"] == name:
             plan.append({"number": num, "name": name, "action": "skip"})
+        elif ex and moving(ex):   # 그 번호의 학생은 다른 번호로 옮겨 감 → 이름 바꿈이 아니라 새 학생
+            plan.append({"number": num, "name": name, "action": "add"})
         elif ex:
             plan.append({"number": num, "name": name, "action": "update", "id": ex["id"], "old": ex["name"]})
         else:
@@ -1195,7 +1207,7 @@ def jobs_clear(h, q, b):
 def jobs_cancel(h, q, b):
     conn = db.connect()
     conn.execute("UPDATE jobs SET status='실패', message='사용자가 취소' WHERE status='대기'")
-    conn.execute("UPDATE recordings SET status='보관됨' WHERE status='대기중'")
+    conn.execute(db.REST_WAITING_SQL)   # 이미 받아쓴 글 · 나눈 기록이 있는 녹음은 그 상태로 되돌린다
     conn.commit()
     conn.close()
     return {"ok": True}
@@ -1624,7 +1636,7 @@ def export_csv(h, q, b):
     if b.get("confirmed_only") is True:
         label = "확정본_" + label
     path = os.path.join(platform_util.downloads_dir(), "세특_%s_%s.csv" % (label, datetime.date.today().isoformat()))
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "w", encoding="utf-8", newline="") as f:   # 윈도우에서 줄 끝이 \r\r\n 이 되어 빈 줄이 끼지 않게
         f.write(sheets.to_csv(header, rows))
     open_in_finder(path, reveal=True)
     return {"ok": True, "path": path, "name": os.path.basename(path)}
@@ -1957,6 +1969,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")   # 글로 내주는 파일을 다른 사이트가 스크립트로 불러 읽지 못하게
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -1973,6 +1986,13 @@ class Handler(BaseHTTPRequestHandler):
         self._dispatch("POST")
 
     def _dispatch(self, method):
+        db.begin_scope()
+        try:
+            return self._dispatch_inner(method)
+        finally:
+            db.end_scope()   # 오류로 닫지 못한 DB 연결이 쓰기 잠금을 쥔 채 남지 않게
+
+    def _dispatch_inner(self, method):
         if not self._host_ok():
             return self._send(403, {"error": "forbidden host"})
         parsed = urllib.parse.urlparse(self.path)

@@ -8,6 +8,7 @@ import datetime
 import json
 import os
 import re
+import sqlite3
 import threading
 import time
 import traceback
@@ -1075,37 +1076,70 @@ def _worker():
         _wake.wait(5)
         _wake.clear()
         while True:
-            conn = db.connect()
-            job = db.row(conn, "SELECT * FROM jobs WHERE status='대기' ORDER BY id LIMIT 1")
-            if not job:
-                conn.close()
-                break
-            conn.execute("UPDATE jobs SET status='진행중' WHERE id=?", (job["id"],))
-            conn.commit()
-            conn.close()
-            params = json.loads(job["params"] or "{}")
-            status, msg = "완료", ""
             try:
-                res = _run_api(job["op"], params, job["id"])
-                if isinstance(res, dict) and res.get("general"):
-                    msg = "학생 이야기가 없어 일반 메모로 표시"
-                elif isinstance(res, dict) and "matched" in res:
-                    msg = "배정 %d건, 미배정 %d건" % (res["matched"], res["unmatched"])
-            except Exception as e:  # noqa
-                import whisper
-                review = isinstance(e, whisper.NoSpeechDetected)
-                status, msg = ("완료" if review else "실패"), str(e)
-                if not review:
-                    traceback.print_exc()
-                if "recording_id" in params:
-                    conn = db.connect()
-                    _set_rec(conn, params["recording_id"], status="확인필요" if review else "오류", error=msg[:500])
-                    conn.close()
-            conn = db.connect()
-            conn.execute("UPDATE jobs SET status=?, message=?, finished_at=datetime('now','localtime') WHERE id=?",
-                         (status, msg[:500], job["id"]))
-            conn.commit()
-            conn.close()
+                if not _run_next_job():
+                    break
+            except Exception:  # noqa — DB 가 잠깐 잠겨도 이 스레드는 살아 있어야 한다. 죽으면 모든 AI 작업이 '대기'에 멈춘다
+                traceback.print_exc()
+                time.sleep(3)
+                break
+
+
+def _retry_db(fn, tries=4):
+    """DB 가 잠겨 있으면 잠시 뒤 다시 — 작업 결과를 적지 못해 '진행중'에 남는 일을 줄인다."""
+    for i in range(tries):
+        try:
+            return fn()
+        except sqlite3.OperationalError:
+            if i == tries - 1:
+                raise
+            time.sleep(2)
+
+
+def _run_next_job():
+    """대기 중인 작업 하나를 돌린다. 돌릴 것이 없으면 False."""
+    conn = db.connect()
+    try:
+        job = db.row(conn, "SELECT * FROM jobs WHERE status='대기' ORDER BY id LIMIT 1")
+        if not job:
+            return False
+        conn.execute("UPDATE jobs SET status='진행중' WHERE id=?", (job["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+    params = json.loads(job["params"] or "{}")
+    status, msg = "완료", ""
+    try:
+        res = _run_api(job["op"], params, job["id"])
+        if isinstance(res, dict) and res.get("general"):
+            msg = "학생 이야기가 없어 일반 메모로 표시"
+        elif isinstance(res, dict) and "matched" in res:
+            msg = "배정 %d건, 미배정 %d건" % (res["matched"], res["unmatched"])
+    except Exception as e:  # noqa
+        import whisper
+        review = isinstance(e, whisper.NoSpeechDetected)
+        status, msg = ("완료" if review else "실패"), str(e)
+        if not review:
+            traceback.print_exc()
+        if "recording_id" in params:
+            def mark():
+                c = db.connect()
+                try:
+                    _set_rec(c, params["recording_id"], status="확인필요" if review else "오류", error=msg[:500])
+                finally:
+                    c.close()
+            _retry_db(mark)
+
+    def finish():
+        c = db.connect()
+        try:
+            c.execute("UPDATE jobs SET status=?, message=?, finished_at=datetime('now','localtime') WHERE id=?",
+                      (status, msg[:500], job["id"]))
+            c.commit()
+        finally:
+            c.close()
+    _retry_db(finish)
+    return True
 
 
 def start_worker():

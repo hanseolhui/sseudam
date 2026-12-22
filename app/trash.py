@@ -99,7 +99,13 @@ def _snapshot(conn, kind, rid, delete_notes=False):
         detail = "%s · %s · %s" % (s.get("name") or "?", db.area_name(d.get("area")), d.get("status") or "초안")
     else:
         raise ValueError("알 수 없는 종류: %s" % kind)
-    return {"rows": data, "links": links}, title, detail
+    # 학급 · 학생과 함께 사라지는 수업 정보 · 학생별 분량도 담아 둔다 (되살렸을 때 빈칸이 되지 않게)
+    extras = {}
+    if data["classes"]:
+        extras["class_context"] = db.rows(conn, "SELECT * FROM class_context WHERE class_id IN (%s)" % _in(_ids(data["classes"])))
+    if data["students"]:
+        extras["student_targets"] = db.rows(conn, "SELECT * FROM student_targets WHERE student_id IN (%s)" % _in(_ids(data["students"])))
+    return {"rows": data, "links": links, "extras": extras}, title, detail
 
 
 def remember_exclusion(conn, rid, payload):
@@ -179,12 +185,26 @@ def restore(trash_id):
                     r["uid"] = UID_PREFIX.get(tbl, "x-") + uuid.uuid4().hex[:16]  # 같은 기록이 이미 있으면 새 기록으로
                 if old_id is not None and db.row(conn, "SELECT id FROM %s WHERE id=?" % tbl, (old_id,)):
                     r.pop("id")
+                if tbl == "drafts" and r.get("status") == "확정" and db.row(
+                        conn, "SELECT id FROM drafts WHERE student_id=? AND area=? AND status='확정'",
+                        (r.get("student_id"), r.get("area") or "subject")):
+                    r["status"] = "초안"   # 그 사이 다른 글을 확정했으면 확정본이 둘이 되지 않게 — 되살린 글은 초안으로
                 keys = list(r.keys())
                 new_id = conn.execute("INSERT INTO %s(%s) VALUES (%s)" % (tbl, ",".join(keys), ",".join("?" * len(keys))),
                                       [r[k] for k in keys]).lastrowid
                 if old_id is not None:
                     idmap[tbl][old_id] = new_id
                 restored += 1
+        for tbl, col, parent in (("class_context", "class_id", "classes"), ("student_targets", "student_id", "students")):
+            cols = _cols(conn, tbl)
+            for r in (payload.get("extras") or {}).get(tbl) or []:
+                r = {k: v for k, v in r.items() if k in cols}
+                r[col] = resolve(parent, r.get(col))
+                if r[col] is None:
+                    continue
+                keys = list(r.keys())   # 그 사이 새로 적어 둔 것이 있으면 그것을 둔다
+                conn.execute("INSERT OR IGNORE INTO %s(%s) VALUES (%s)" % (tbl, ",".join(keys), ",".join("?" * len(keys))),
+                             [r[k] for k in keys])
         links = payload.get("links") or {}
         cid = next(iter(idmap["classes"].values()), None)
         if cid:
