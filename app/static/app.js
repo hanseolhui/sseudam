@@ -36,6 +36,7 @@ function store(kind, key, val) {
   state.term = m ? { year: +m[1], semester: +m[2] } : currentTerm();
 })();
 function setTerm(t, go) {
+  if (!go && unsavedText() && !confirmBox(LEAVE_ASK)) { renderTermSwitch(); return; }
   state.term = { year: +t.year, semester: +t.semester };
   store('session', 'sseudam.term', termKey(state.term));
   renderTermSwitch();
@@ -97,7 +98,7 @@ async function api(path, body, opts) {
   }
   let res;
   try { res = await fetch(path, init); }
-  catch (e) { waitForServer(); throw new Error('프로그램(서버)과 연결이 끊겼습니다. "쓰담 시작"을 다시 실행하세요.'); }
+  catch (e) { waitForServer(); throw new Error('쓰담과 연결이 끊겼어요. 쓰담이 꺼져 있으면 다시 열어 주세요.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const err = new Error(data.error || ('오류 ' + res.status)); if (!opts.silent) toast(err.message, true); throw err; }
   return data;
@@ -110,12 +111,19 @@ function waitForServer() {
   waitingServer = true;
   const ov = document.createElement('div');
   ov.className = 'restart-overlay'; ov.setAttribute('role', 'alertdialog'); ov.setAttribute('aria-live', 'assertive');
-  ov.innerHTML = `<div class="restart-box">${MASCOT}<h2>새 버전으로 바꾸는 중…</h2><p class="muted">잠시만요. 끝나면 화면이 저절로 새로고침돼요.</p><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
+  ov.innerHTML = `<div class="restart-box">${MASCOT}<h2>쓰담과 다시 연결하는 중…</h2><p class="muted">새 버전으로 바뀌는 중이면 곧 화면이 저절로 새로고침돼요.<br>1분이 지나도 그대로면 쓰담을 다시 열어 주세요.</p><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
   setTimeout(() => { if (waitingServer) document.body.appendChild(ov); }, 600);
   const tick = async () => {
     try {
       const r = await fetch('/api/version', { cache: 'no-store' });
-      if (r.ok) { location.reload(); return; }
+      if (r.ok) {
+        if (unsavedText() || modalHasTyped()) {   // 쓰던 글이 있으면 저절로 새로고침하지 않는다
+          waitingServer = false; ov.remove();
+          toast('쓰담이 다시 켜졌어요. 쓰던 글을 저장한 뒤 새로고침해 주세요.', false, { label: '새로고침', run: () => location.reload() });
+          return;
+        }
+        location.reload(); return;
+      }
     } catch (e) { /* 아직 */ }
     setTimeout(tick, 2000);
   };
@@ -147,10 +155,10 @@ function trashedToast(what, res, after) {
   } });
 }
 
-let modalReturnFocus = null;
+let modalReturnFocus = null, modalTyped = false;
 function modal(html, onMount) {
   const wasOpen = !$('#modal').classList.contains('hidden');
-  if (!wasOpen) modalReturnFocus = document.activeElement;
+  if (!wasOpen) { modalReturnFocus = document.activeElement; modalTyped = false; }
   const box = $('#modal-box');
   box.innerHTML = html;
   const h = $('h2', box);
@@ -164,24 +172,64 @@ function modal(html, onMount) {
 }
 function closeModal() {
   if ($('#modal').classList.contains('hidden')) return;
-  $('#modal').classList.add('hidden'); $('#modal-box').innerHTML = '';
+  $('#modal').classList.add('hidden'); $('#modal-box').innerHTML = ''; modalTyped = false;
   if (modalReturnFocus && document.body.contains(modalReturnFocus)) { try { modalReturnFocus.focus(); } catch (e) { /* */ } }
   modalReturnFocus = null;
 }
-$('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!$('#search').classList.contains('hidden')) closeSearch(); else closeModal(); }
+// 창 안에 적던 글이 있으면 Esc · 바깥 누르기로는 바로 닫지 않고 한 번 묻는다 (단추로 닫는 것은 그대로)
+const TYPED_SKIP = /^(checkbox|radio|file|range|color|hidden|button|submit)$/;
+$('#modal-box').addEventListener('input', e => {
+  const t = e.target;
+  if (t.matches && t.matches('textarea, input') && !t.readOnly && !TYPED_SKIP.test(t.type)) modalTyped = true;
 });
+function modalHasTyped() {
+  if (!modalTyped || $('#modal').classList.contains('hidden')) return false;
+  return $$('textarea, input', $('#modal-box')).some(el => !el.readOnly && !TYPED_SKIP.test(el.type) && String(el.value || '').trim());
+}
+function dismissModal() {
+  if ($('#modal').classList.contains('hidden')) return;
+  if (!modalHasTyped() || confirmBox('적던 내용이 있어요. 창을 닫을까요?\n(닫으면 적던 내용은 사라져요)')) closeModal();
+}
+$('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') dismissModal(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!$('#search').classList.contains('hidden')) closeSearch(); else dismissModal(); }
+});
+// Tab 으로 창 뒤 화면까지 넘어가지 않게 창 안에서 돈다
+function trapTab(e, box) {
+  if (e.key !== 'Tab') return;
+  const f = $$('a[href], button, input, select, textarea, [tabindex]', box)
+    .filter(el => !el.disabled && el.type !== 'hidden' && el.tabIndex >= 0 && el.getClientRects().length);
+  if (!f.length) { e.preventDefault(); return; }
+  const first = f[0], last = f[f.length - 1], ae = document.activeElement;
+  if (e.shiftKey && (ae === first || !box.contains(ae))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (ae === last || !box.contains(ae))) { e.preventDefault(); first.focus(); }
+}
+$('#modal').addEventListener('keydown', e => trapTab(e, $('#modal-box')));
+$('#search').addEventListener('keydown', e => trapTab(e, $('#search')));
 
 function confirmBox(msg) { return window.confirm(msg); }
 
+/** 글을 클립보드에 넣는다. 막혀 있으면 «복사했습니다»라고 하지 않고 직접 복사할 수 있게 글을 보여 준다. */
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); }
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
   catch (e) {
-    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
-    document.execCommand('copy'); ta.remove();
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+    ta.remove();
   }
-  toast('복사했습니다');
+  if (ok) { toast('복사했습니다'); return true; }
+  if (!$('#modal').classList.contains('hidden')) { toast('복사하지 못했어요. 글을 직접 골라 복사해 주세요.', true); return false; }
+  modal(`<h2>직접 복사해 주세요</h2>
+    <p class="muted">이 컴퓨터에서는 자동 복사가 막혀 있어요. 아래 글이 모두 골라져 있으니 ${IS_MAC ? '⌘C' : 'Ctrl+C'} 를 눌러 복사하세요.</p>
+    <textarea id="copy-fallback" class="prompt-box" readonly rows="12" style="width:100%" aria-label="복사할 글"></textarea>
+    <div class="modal-actions"><button class="primary" id="copy-fallback-x">닫기</button></div>`, box => {
+    const ta = $('#copy-fallback', box); ta.value = text; ta.focus(); ta.select();
+    $('#copy-fallback-x', box).onclick = closeModal;
+  });
+  return false;
 }
 
 async function loadClasses() { state.classes = (await api('/api/classes')).classes; return state.classes; }
@@ -193,6 +241,8 @@ function classOptions(selected, allowEmpty) {
   if (mine.length) h += `<optgroup label="${esc(termLabel(state.term))}">${mine.map(opt).join('')}</optgroup>`;
   return h + `<optgroup label="다른 학기">${others.map(opt).join('')}</optgroup>`;
 }
+// 맥이 아닌 컴퓨터(윈도우)에서는 Finder · ⌘ 같은 맥 말을 쓰지 않는다
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 // 저장되는 상태 값은 그대로 두고, 화면에 보이는 말만 흔한 말로 바꿔 보여 준다
 const STATUS_LABEL = { '대기중': '기다리는 중', '전사중': '받아쓰는 중', '전사완료': '받아쓰기 끝', '분리중': '나누는 중', '확인필요': '확인 필요', '일반메모': '📝 일반 메모' };
 function statusLabel(status) { return STATUS_LABEL[status] || status || ''; }
@@ -300,7 +350,7 @@ function showAIReview(cards, submit, message, updated = false) {
 function showManual(op, params, res, onDone) {
   const titles = { transcribe: '받아쓰기 — ChatGPT·Gemini로', segment: '학생별 나누기 — ChatGPT·Gemini로', draft: '📋 세특 초안 — ChatGPT·Gemini로 쓰기', shorten: '초안 줄이기 — ChatGPT·Gemini로' };
   const audioStep = op === 'transcribe'
-    ? `<li><b>녹음 파일도 함께 첨부</b>하세요. <button class="sm" id="m-reveal">녹음 파일 위치 열기</button> (${state.settings && state.settings.platform === 'mac' ? 'Finder' : '파일 탐색기'}에서 파일을 Gemini 창으로 끌어다 놓기)</li>` : '';
+    ? `<li><b>녹음 파일도 함께 첨부</b>하세요. <button class="sm" id="m-reveal">녹음 파일 위치 열기</button> (${IS_MAC ? 'Finder' : '파일 탐색기'}에서 파일을 Gemini 창으로 끌어다 놓기)</li>` : '';
   modal(`
     <h2>${titles[op] || 'AI 작업'}</h2>
     <div class="info-box"><ol>
@@ -312,7 +362,7 @@ function showManual(op, params, res, onDone) {
     <p class="small muted">외부 서비스에 붙여넣기 전에 이름·연락처처럼 개인을 알아볼 수 있는 정보를 지워 주세요. 원래 기록은 바뀌지 않아요.</p>
     <textarea class="prompt-box" id="m-prompt" aria-label="복사할 요청문">${esc(res.prompt)}</textarea>
     <h3 style="margin-top:14px">결과 붙여넣기</h3>
-    <textarea id="m-result" rows="9" placeholder="AI 답변을 여기에 붙여넣으세요"></textarea>
+    <textarea id="m-result" rows="9" aria-label="AI 답변 붙여넣기" placeholder="AI 답변을 여기에 붙여넣으세요"></textarea>
     <p id="m-result-count" class="counter"></p>
     ${op === 'draft' || op === 'shorten' ? '<p class="small muted">초안은 새 버전으로 저장돼요. 이전 버전은 학생 화면에서 다시 불러올 수 있어요.</p>' : ''}
     <div class="modal-actions">
@@ -397,8 +447,45 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#jobs-panel').classList.add('hidden'); });
 
 let refreshPending = false;
+
+// ───────────────────────── 쓰던 글 지키기 ─────────────────────────
+// 화면을 다시 그려도(다른 작업이 끝남 · 옆 단추를 누름) 고치던 칸의 글이 사라지지 않게 기억해 두었다가 되돌린다.
+// 그 사이 서버 쪽 글이 바뀐 칸(새 초안이 옴 · 저장함)은 새 글을 둔다.
+const typed = new Map();   // 칸 id → { value, base(그 칸이 처음 그려졌을 때 글), hash(그 칸이 있던 화면 주소) }
+let viewHash = null;       // 지금 화면에 그려져 있는 주소
+function keepable(el) {
+  return !!el && !!el.id && !el.readOnly && (el.tagName === 'TEXTAREA'
+    || (el.tagName === 'INPUT' && /^(text|search|number|date|datetime-local|time|email|url|tel)?$/.test(el.getAttribute('type') || '')));
+}
+function noteTyped(el) { if (keepable(el) && view.contains(el)) typed.set(el.id, { value: el.value, base: el.defaultValue, hash: viewHash }); }
+/** 저장했거나 일부러 버린 칸 — '고치는 중' 표시와 기억해 둔 글을 함께 지운다 */
+function clearDirty(el) { if (!el) return; delete el.dataset.dirty; if (el.id) typed.delete(el.id); }
+function rememberTyped() { $$('[data-dirty]', view).forEach(noteTyped); }
+function restoreTyped(hash) {
+  typed.forEach((t, id) => {
+    if (t.hash !== hash) return;
+    const el = document.getElementById(id);
+    if (!el || !view.contains(el) || !keepable(el) || el.dataset.dirty) return;   // 없거나, 다시 그려지지 않은 칸
+    if (el.defaultValue !== t.base) { typed.delete(id); return; }                // 서버 쪽 글이 바뀌었다 → 새 글을 둔다
+    el.dataset.dirty = '1';
+    if (el.value === t.value) return;
+    el.value = t.value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));                     // 바이트 수 · 미리보기도 따라오게
+  });
+}
+/** 이 화면에 저장하지 않은 긴 글이 있는지 (떠나기 전에 묻는 데 쓴다) */
+function unsavedText() {
+  return $$('textarea[data-dirty]', view).some(el => !el.readOnly && el.value.trim() && el.value !== el.defaultValue);
+}
+const LEAVE_ASK = '저장하지 않은 글이 있어요. 이 화면을 떠날까요?\n(떠나면 쓰던 글은 사라져요)';
 // 나중에 그려진 칸(설정의 메일 칸 등)도 입력하면 '고치는 중'으로 표시
-document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input, textarea') && view.contains(e.target)) e.target.dataset.dirty = '1'; });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.matches && t.matches('input, textarea') && view.contains(t)) { t.dataset.dirty = '1'; noteTyped(t); }
+});
+window.addEventListener('beforeunload', e => {
+  if (!quitting && (unsavedText() || modalHasTyped())) { e.preventDefault(); e.returnValue = ''; }
+});
 function refreshCurrent() {
   // 사용자가 입력 중이면 화면을 새로 그리지 않음
   const ae = document.activeElement;
@@ -417,7 +504,11 @@ function menuHomeNeeded(parts, home, here) {
   return true;
 }
 
+let routerSeq = 0, routerDone = 0;
 async function router(soft) {
+  const seq = ++routerSeq;
+  refreshPending = false;
+  if (soft) rememberTyped(); else typed.clear();
   const hash = location.hash.replace(/^#/, '') || '/';
   const parts = hash.split('/').filter(Boolean);
   const nav = { '': 'dashboard', recordings: 'recordings', recording: 'recordings', classes: 'classes', class: 'classes',
@@ -463,11 +554,26 @@ async function router(soft) {
   } catch (e) {
     view.innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
   }
+  // 더 늦게 시작한 그리기가 먼저 끝났는데 늦게 온 내 응답이 그 위를 덮었다 → 지금 주소로 다시 그린다
+  if (routerDone > seq) return router(true);
+  routerDone = seq;
+  viewHash = hash;
   window.scrollTo(0, scroll);
   // 입력 감지: 자동 새로고침이 입력을 지우지 않도록
   $$('textarea, input', view).forEach(el => el.addEventListener('input', () => { el.dataset.dirty = '1'; }));
+  restoreTyped(hash);
 }
-window.addEventListener('hashchange', () => { closeModal(); router(false); });
+let shownHash = location.hash;   // 지금 보고 있는 화면의 주소 — 떠날지 물었다가 «취소»하면 이 주소로 되돌린다
+window.addEventListener('hashchange', () => {
+  const ae = document.activeElement;
+  if (ae && ae.matches && ae.matches('input, textarea, select') && view.contains(ae)) ae.blur();   // 자동 저장 칸은 여기서 저장이 시작된다
+  if ((unsavedText() || modalHasTyped()) && !confirmBox(LEAVE_ASK)) {
+    history.replaceState(null, '', shownHash || (location.pathname + location.search));
+    return;
+  }
+  shownHash = location.hash;
+  closeModal(); router(false);
+});
 
 // 왼쪽 메뉴: 다른 메뉴 → 그 메뉴에서 마지막으로 보던 화면 / 지금 메뉴를 한 번 더 → 그 메뉴 첫 화면 (휴대폰 탭처럼)
 const navMemory = (() => { try { return JSON.parse(store('session', 'sseudam.navMemory') || '{}'); } catch (e) { return {}; } })();
@@ -545,7 +651,7 @@ async function viewDashboard() {
       <div class="card chart">
         <div class="section-title"><h2>주간 관찰기록</h2>${weekCheer(d.weeks)}</div>
         ${weeklyChart(d.weeks)}
-        <h3 style="margin-top:16px">영역 분포</h3>
+        <h3 style="margin-top:16px">기록 분류</h3>
         ${areaBar(d.categories)}
       </div>
       <div class="card">
@@ -681,10 +787,18 @@ function weeklyChart(weeks) {
 }
 
 function bindRowLinks(root) {
-  $$('tr[data-href]', root).forEach(tr => tr.addEventListener('click', e => {
-    if (e.target.closest('button, a, input, select, textarea')) return;
-    location.hash = tr.dataset.href;
-  }));
+  $$('tr[data-href]', root).forEach(tr => {
+    tr.addEventListener('click', e => {
+      if (e.target.closest('button, a, input, select, textarea')) return;
+      location.hash = tr.dataset.href;
+    });
+    // 키보드로도 줄을 열 수 있게 (Tab 으로 줄에 가서 Enter)
+    tr.tabIndex = 0; tr.setAttribute('role', 'link');
+    tr.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.target !== tr) return;
+      e.preventDefault(); location.hash = tr.dataset.href;
+    });
+  });
 }
 
 // ───────────────────────── 녹음함 ─────────────────────────
@@ -830,7 +944,7 @@ async function viewRecordings(classFilter) {
         <label class="check" style="margin-top:10px"><input type="checkbox" id="up-auto" ${isApi ? 'checked' : 'disabled'}> 올린 뒤 자동으로 받아쓰고 학생별로 나누기</label>
       </div>
       <div data-pane="paste" class="hidden">
-        <textarea id="paste-text" rows="8" placeholder="클로바노트 같은 다른 앱에서 받아쓴 글이나, 직접 정리한 메모를 붙여넣으세요.&#10;예) 3번 김민수 오늘 발표에서 근거 자료를 3가지 제시하며 논리적으로 설명함. 5번 이서연은 모둠 토론에서..."></textarea>
+        <textarea id="paste-text" rows="8" aria-label="붙여넣을 글" placeholder="클로바노트 같은 다른 앱에서 받아쓴 글이나, 직접 정리한 메모를 붙여넣으세요.&#10;예) 3번 김민수 오늘 발표에서 근거 자료를 3가지 제시하며 논리적으로 설명함. 5번 이서연은 모둠 토론에서..."></textarea>
         <div class="row" style="margin-top:10px"><label class="check shrink"><input type="checkbox" id="paste-auto" ${isApi ? 'checked' : ''}> 저장한 뒤 바로 학생별로 나누기</label><span></span>
           <button class="primary shrink" id="paste-save">저장</button></div>
       </div>
@@ -920,6 +1034,7 @@ async function viewRecordings(classFilter) {
       transcript: text, class_id: $('#up-class').value || null, kind: $('#up-kind').value || '수업',
       title: $('#up-title').value || '붙여넣은 기록', recorded_at: ($('#up-date').value || nowLocal()).replace('T', ' '),
     });
+    clearDirty($('#paste-text'));
     if ($('#paste-auto').checked) {
       location.hash = '#/recording/' + r.id;
       setTimeout(() => runAI('segment', { recording_id: r.id }, '#' + r.id, () => router(true)), 300);
@@ -966,7 +1081,7 @@ async function viewRecording(id) {
     <div class="page-head"><div><a href="#/recordings" class="back-btn" aria-label="녹음함으로 돌아가기"><span aria-hidden="true">←</span> 녹음함</a><h1>${esc(r.title || '녹음')}</h1>
       <div>${kindBadge(r.kind)} ${badge(r.status)} <span class="muted small">${esc(fmtDate(r.recorded_at))} · ${esc(r.original_name || '')}</span></div></div>
       <div class="actions">
-        ${r.has_audio ? `<button id="b-reveal">Finder에서 보기</button>` : ''}
+        ${r.has_audio ? `<button id="b-reveal">${IS_MAC ? 'Finder에서 보기' : '폴더에서 보기'}</button>` : ''}
         <button class="danger" id="b-del">휴지통으로</button></div></div>
     ${r.error ? `<div class="error-box">${esc(r.error)}</div>` : ''}
     <div class="split">
@@ -987,7 +1102,7 @@ async function viewRecording(id) {
         <div class="card">
           <div class="section-title"><h2>받아쓴 글</h2>
             <span>${r.has_audio ? `<button class="${r.transcript ? '' : 'primary'}" id="b-trans" ${busy ? 'disabled' : ''}>${r.transcript ? '다시 받아쓰기' : '받아쓰기 시작'}</button>` : ''}</span></div>
-          <textarea id="r-transcript" rows="16" placeholder="${r.has_audio ? '받아쓴 글이 여기에 나와요. 다른 앱에서 받아쓴 글을 직접 붙여넣어도 돼요.' : '받아쓴 글'}">${esc(r.transcript)}</textarea>
+          <textarea id="r-transcript" rows="16" aria-label="받아쓴 글" placeholder="${r.has_audio ? '받아쓴 글이 여기에 나와요. 다른 앱에서 받아쓴 글을 직접 붙여넣어도 돼요.' : '받아쓴 글'}">${esc(r.transcript)}</textarea>
           <div class="row" style="margin-top:8px"><span class="muted small">${(r.transcript || '').length.toLocaleString()}자 · 잘못 받아쓴 이름은 여기서 고친 뒤 다시 나누면 정확해져요</span>
             <button class="shrink" id="b-save-trans">고친 글 저장</button></div>
         </div>
@@ -1010,7 +1125,7 @@ async function viewRecording(id) {
             <h3><a href="#/student/${sid}">${g.number}번 ${esc(g.name)}</a> <span class="badge">${g.items.length}건</span></h3>
             ${g.items.map(n => `<div class="note" data-note="${n.id}">
               <div class="meta"><span class="badge blue">${esc(n.category || '기타')}</span>
-                <span class="tools">${d.areas.length > 1 ? `<select class="n-area" style="width:auto;padding:2px 6px;font-size:12px">${areaOptions(d.areas, n.area_eff)}</select>` : ''}<select class="n-move" style="width:auto;padding:2px 6px;font-size:12px">${studentOpts(n.student_id)}</select>
+                <span class="tools">${d.areas.length > 1 ? `<select class="n-area" aria-label="기록 영역" style="width:auto;padding:2px 6px;font-size:12px">${areaOptions(d.areas, n.area_eff)}</select>` : ''}<select class="n-move" aria-label="다른 학생으로 옮기기" style="width:auto;padding:2px 6px;font-size:12px">${studentOpts(n.student_id)}</select>
                 <button class="sm n-edit">수정</button><button class="sm danger n-del" aria-label="삭제 · 이 관찰기록을 휴지통으로">삭제</button></span></div>
               <div class="content">${esc(n.content)}</div>
               ${n.evidence ? `<div class="evidence">${esc(n.evidence)}</div>` : ''}</div>`).join('')}
@@ -1021,7 +1136,7 @@ async function viewRecording(id) {
           <p class="help" style="margin-top:-6px">명단에 없는 이름으로 들렸어요. 어느 학생인지 골라 주거나 지워 주세요. 자주 다르게 들리는 이름은 학생 '별칭'에 넣어 두면 다음부터 알아서 그 학생에게 담겨요.</p>
           ${d.unmatched.map(u => `<div class="note" data-un="${u.id}">
             <div class="meta"><span class="badge amber">들린 이름: ${esc(u.name_heard || '?')}</span>
-              <span class="tools"><select class="u-assign" style="width:auto;padding:2px 6px;font-size:12px">${studentOpts(null)}<option value="new">➕ 새 학생으로 추가${u.name_heard ? ': ' + esc(u.name_heard) : ''}</option></select>
+              <span class="tools"><select class="u-assign" aria-label="어느 학생인지 고르기" style="width:auto;padding:2px 6px;font-size:12px">${studentOpts(null)}<option value="new">➕ 새 학생으로 추가${u.name_heard ? ': ' + esc(u.name_heard) : ''}</option></select>
               <button class="sm danger u-del">삭제</button></span></div>
             <div class="content">${esc(u.content)}</div>${u.evidence ? `<div class="evidence">${esc(u.evidence)}</div>` : ''}</div>`).join('')}
         </div>` : ''}
@@ -1035,6 +1150,7 @@ async function viewRecording(id) {
     if (!confirmBox('쓰담 보관함에서 이 녹음을 제외할까요?\n외부에서 가져온 원본은 삭제하지 않아요. 30일 안에 휴지통에서 되살릴 수 있고, 학생 관찰기록은 그대로 남아요.')) return;
     const delAudio = r.has_audio && confirmBox('휴지통을 비울 때 쓰담이 보관하는 녹음 파일도 지울까요?\n외부에서 가져온 파일은 쓰담 안의 복사본만 대상이며, 원본은 그대로예요. 쓰담에서 녹음한 파일은 쓰담이 관리해요.\n[확인] 쓰담 보관 파일도 지움  [취소] 파일은 남김');
     const res = await api('/api/recordings/delete', { id: r.id, delete_audio: delAudio });
+    clearDirty($('#r-transcript'));
     location.hash = '#/recordings';
     trashedToast('녹음', res, () => { location.hash = '#/recording/' + r.id; });
   };
@@ -1252,7 +1368,7 @@ async function viewClass(id) {
         <div class="card">
           <h2>명단 일괄 붙여넣기</h2>
           <p class="help" style="margin-top:-6px"><b>이름만 한 줄에 한 명씩</b> 붙여넣어도 번호가 차례로 붙어요(이미 있는 이름은 건너뜀). NEIS·엑셀에서 <b>${club ? '학번, 이름' : '번호, 이름'}</b> 두 열을 복사해도 돼요 — 같은 번호가 있으면 이름을 바꿔요.</p>
-          <textarea id="bulk" rows="10" placeholder="${club ? '20315	김민수&#10;10702	이서연' : '김민수&#10;이서연&#10;박지훈'}"></textarea>
+          <textarea id="bulk" rows="10" aria-label="학생 명단 붙여넣기" placeholder="${club ? '20315	김민수&#10;10702	이서연' : '김민수&#10;이서연&#10;박지훈'}"></textarea>
           <div id="bulk-plan" class="bulk-plan hidden"></div>
           <div class="row" style="margin-top:8px"><span id="bulk-preview" class="muted small"></span><button class="primary shrink" id="bulk-save">명단 저장</button></div>
         </div>
@@ -1284,15 +1400,15 @@ async function viewClass(id) {
   };
   $('#bulk-save').onclick = async () => {
     const r = await api('/api/students/bulk', { class_id: c.id, text: $('#bulk').value });
-    toast(`추가 ${r.added}명, 수정 ${r.updated}명`); $('#bulk').value = ''; delete $('#bulk').dataset.dirty; reload();
+    toast(`추가 ${r.added}명, 수정 ${r.updated}명`); $('#bulk').value = ''; clearDirty($('#bulk')); reload();
   };
-  $('#s-add').onclick = () => editStudentModal({ class_id: c.id, number: club ? '' : (d.students.at(-1)?.number || 0) + 1 }, reload);
+  $('#s-add').onclick = () => editStudentModal({ class_id: c.id, number: club ? '' : ((d.students[d.students.length - 1] || {}).number || 0) + 1 }, reload);
   $$('.s-edit').forEach(b => b.onclick = () => editStudentModal(d.students.find(s => s.id === +b.closest('tr').dataset.sid), reload));
   $('#c-save').onclick = async () => { await api('/api/classes/save', Object.assign({ id: c.id }, classFormValues())); toast('저장했습니다'); reload(); };
   $('#c-copy').onclick = () => { const from = { year: +c.year, semester: +c.semester }; newTermModal({ from, to: nextTerm(from), only: c.id }); };
   $('#c-del').onclick = async () => {
     if (!confirmBox(`${c.label}와 학생 ${d.students.length}명의 관찰기록·초안을 휴지통으로 옮길까요?\n30일 안에는 휴지통에서 그대로 되살릴 수 있어요.`)) return;
-    const res = await api('/api/classes/delete', { id: c.id }); location.hash = '#/classes';
+    const res = await api('/api/classes/delete', { id: c.id }); clearDirty($('#bulk')); location.hash = '#/classes';
     trashedToast(c.label, res, () => { location.hash = '#/class/' + c.id; });
   };
 }
@@ -1454,7 +1570,10 @@ function renderSearch(d) {
   });
 }
 function markSel() {
-  $$('#search-results .hit').forEach(a => a.classList.toggle('sel', +a.dataset.i === searchState.sel));
+  $$('#search-results .hit').forEach(a => {
+    const on = +a.dataset.i === searchState.sel;
+    a.classList.toggle('sel', on); a.setAttribute('aria-selected', String(on));
+  });
   const cur = $(`#hit-${searchState.sel}`);
   $('#search-q').setAttribute('aria-activedescendant', cur ? cur.id : '');
   if (cur) cur.setAttribute('aria-selected', 'true');
@@ -1478,7 +1597,7 @@ $('#search-q').addEventListener('keydown', e => {
 });
 $('#search').addEventListener('mousedown', e => { if (e.target.id === 'search') closeSearch(); });
 $('#search-open').onclick = openSearch;
-if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) $('#search-kbd').textContent = 'Ctrl K';
+if (!IS_MAC) { $('#search-kbd').textContent = 'Ctrl K'; $('#search-open').title = '검색 열기 (Ctrl+K)'; }
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
     e.preventDefault();
@@ -1505,7 +1624,7 @@ function editStudentModal(s, onSaved) {
       if (!confirmBox(`${s.name} 학생을 관찰기록·초안과 함께 휴지통으로 옮길까요?\n30일 안에 되살릴 수 있어요.`)) return;
       const res = await api('/api/students/delete', { id: s.id }); closeModal();
       const back = '#/class/' + s.class_id;
-      if (location.hash.startsWith('#/student/')) location.hash = back; else onSaved && onSaved();
+      if (location.hash.startsWith('#/student/')) { clearDirty($('#d-text')); location.hash = back; } else onSaved && onSaved();
       trashedToast(s.name + ' 학생', res);
     };
   });
@@ -1656,12 +1775,19 @@ async function viewStudent(id, areaParam) {
     $('.n-del', el).onclick = async () => { const res = await api('/api/notes/delete', { id: n.id }); trashedToast('관찰기록', res); reload(); };
     $('.n-use', el).onchange = async e => { await api('/api/notes/save', { ...n, use_in_draft: e.target.checked }); reload(); };
   });
+  // 새 초안을 받아 오면 편집기 글이 바뀐다 — 저장하지 않은 수정이 있으면 먼저 묻는다
+  const okToReplace = () => !(text.value.trim() && text.dataset.dirty)
+    || confirmBox('저장하지 않은 수정 내용이 있습니다. 새 초안을 만들까요? (지금 내용은 사라집니다)');
   $('#d-gen').onclick = () => {
-    if (text.value.trim() && text.dataset.dirty && !confirmBox('저장하지 않은 수정 내용이 있습니다. 새 초안을 만들까요? (지금 내용은 사라집니다)')) return;
-    delete text.dataset.dirty;
+    if (!okToReplace()) return;
+    clearDirty(text);
     runAI('draft', { student_id: s.id, extra: $('#d-extra').value, area: area.id }, `${area.name} ${s.name}`, reload);
   };
-  $('#d-ext').onclick = () => runAI('draft', { student_id: s.id, extra: $('#d-extra').value, area: area.id }, `${area.name} ${s.name}`, reload, { manual: true });
+  // 밖에서 만든 초안을 붙여 넣으면 편집기 글이 새 초안으로 바뀐다 — 고치던 글이 있으면 창을 열기 전에 묻는다
+  $('#d-ext').onclick = () => {
+    if (!okToReplace()) return;
+    runAI('draft', { student_id: s.id, extra: $('#d-extra').value, area: area.id }, `${area.name} ${s.name}`, r => { clearDirty(text); reload(r); }, { manual: true });
+  };
   // 쓰담 플러스를 쓰는 중이면: 정성 초안 버튼 + 남은 횟수
   plusDeep().then(p => {
     if (!p || !$('#d-deep') || !p.deepCap) return;   // 정성 초안이 없는 이용권이면 버튼을 보이지 않는다
@@ -1669,11 +1795,15 @@ async function viewStudent(id, areaParam) {
     $('#d-deep').classList.remove('hidden');
     $('#d-deep-left').textContent = p.deepCap >= 1e8 ? '정성 초안 무제한' : `정성 초안 ${left}회 남음`;
     if (!left) $('#d-deep').disabled = true;
-    $('#d-deep').onclick = () => runAI('draft', { student_id: s.id, extra: $('#d-extra').value, area: area.id, deep: true }, `정성 초안 ${area.name} ${s.name}`, reload);
+    $('#d-deep').onclick = () => {
+      if (!okToReplace()) return;
+      clearDirty(text);
+      runAI('draft', { student_id: s.id, extra: $('#d-extra').value, area: area.id, deep: true }, `정성 초안 ${area.name} ${s.name}`, reload);
+    };
   });
   $('#d-short').onclick = () => {
     if (!text.value.trim()) return toast('줄일 내용이 없습니다', true);
-    delete text.dataset.dirty;
+    clearDirty(text);
     runAI('shorten', { student_id: s.id, text: text.value, area: area.id, source_draft_id: sourceDraft?.id }, `${area.name} ${s.name}`, reload);
   };
   $('#d-copy').onclick = () => copyText(text.value);
@@ -1707,17 +1837,19 @@ async function viewStudent(id, areaParam) {
   renderRating();
   $('#d-save').onclick = async () => {
     await api('/api/drafts/save', { student_id: s.id, content: text.value, status: '초안', area: area.id, source_draft_id: sourceDraft?.id });
-    delete text.dataset.dirty; toast('저장했습니다'); reload();
+    clearDirty(text); toast('저장했습니다'); reload();
   };
   $('#d-final').onclick = async () => {
     const same = sourceDraft && sourceDraft.content === text.value.trim();
     await api('/api/drafts/save', { student_id: s.id, content: text.value, status: '확정', id: same ? sourceDraft.id : null, as_new: !same, area: area.id, source_draft_id: sourceDraft?.id });
-    delete text.dataset.dirty; toast('확정했습니다'); reload();
+    clearDirty(text); toast('확정했습니다'); reload();
   };
   $$('[data-ver]').forEach(el => {
     const v = drafts.find(x => x.id === +el.dataset.ver);
     el.onclick = e => {
       if (e.target.classList.contains('v-del')) return;
+      if (text.dataset.dirty && text.value.trim() && text.value !== v.content
+        && !confirmBox('저장하지 않은 수정 내용이 있어요. 이 버전을 불러올까요? (지금 내용은 사라져요)')) return;
       sourceDraft = v; checkedReview = null; text.value = v.content; text.dataset.dirty = '1'; renderSources(); renderRating(); update(); toast('이 버전을 편집기에 불러왔습니다');
     };
     $('.v-del', el).onclick = async () => { const res = await api('/api/drafts/delete', { id: v.id }); trashedToast('초안 버전', res); reload(); };
@@ -1815,6 +1947,7 @@ async function viewDrafts(classId, areaParam) {
     await api('/api/classes/context', { class_id: c.id, area: area.id, topic: $('#ctx-topic').value, competencies: $('#ctx-comp').value, philosophy: $('#ctx-phil').value });
     const pv = [$('#ctx-topic').value, $('#ctx-comp').value, $('#ctx-phil').value].filter(x => x.trim()).join(' · ');
     $('.ctx-preview').textContent = pv ? (pv.length > 70 ? pv.slice(0, 70) + '…' : pv) : '단원·기르는 역량·수업 철학을 적어 두면 초안이 수업에 맞게 나와요';
+    ['#ctx-topic', '#ctx-comp', '#ctx-phil'].forEach(q => clearDirty($(q)));
     $('#ctx-saved').textContent = '저장했어요 ✓ 다음 초안부터 반영돼요';
     toast('수업 정보를 저장했어요 ✓ 위 "📚 수업 정보"를 누르면 언제든 다시 열어요');
     setTimeout(() => { $('#lesson-ctx').open = false; }, 900);
@@ -1864,7 +1997,7 @@ async function viewDrafts(classId, areaParam) {
 
 function externalDraftReview(classId, area) {
   modal(`<h2>외부 AI 초안 비교·저장</h2><p>학생 번호별로 붙여넣은 뒤 내용을 확인해요. 기존 버전과 확정본은 남겨 두고 새 초안으로 저장해요.</p>
-    <textarea id="bp-text" rows="10" placeholder="[1번] 내용&#10;[2번] 내용"></textarea>
+    <textarea id="bp-text" rows="10" aria-label="밖에서 만든 초안 붙여넣기" placeholder="[1번] 내용&#10;[2번] 내용"></textarea>
     <button id="bp-preview">학생별로 비교하기</button><div id="bp-preview-list"></div>
     <div class="modal-actions"><button id="bp-x">닫기</button><button id="bp-save" class="primary" disabled>선택한 초안 저장</button></div>`, box => {
     let items = [];
@@ -1988,7 +2121,7 @@ async function viewSettings(section) {
         <p class="help" style="margin-top:-4px">학교급과 기본 과목은 위 <b>선생님</b> 칸의 것을 써요.</p>
         <h3 style="margin-top:14px">영역별 NEIS 바이트 한도</h3>
         <div class="table-wrap"><table><tbody>${s.areas.map(a => `<tr><td>${esc(a.full)}</td>
-          <td style="width:120px"><input type="number" class="area-limit" data-area="${a.id}" value="${a.limit}" style="padding:4px 8px"></td>
+          <td style="width:120px"><input type="number" class="area-limit" data-area="${a.id}" aria-label="${esc(a.full)} 바이트 한도" value="${a.limit}" style="padding:4px 8px"></td>
           <td class="small muted" style="width:90px">≈ ${Math.round(a.limit / 3)}자</td></tr>`).join('')}</tbody></table></div>
         <p class="help">한글 3바이트, 영문·숫자·공백 1바이트, 줄바꿈 2바이트. 기재요령은 학년도·학교급마다 다를 수 있으니 우리 학교 기준에 맞게 고치세요.</p>
         <label class="field" style="margin-top:12px"><span>추가 작성 지침</span>
@@ -2035,7 +2168,7 @@ async function viewSettings(section) {
           <div class="info-box"><b>연결 방법 (5분, 한 번만)</b><ol>
             <li><a href="https://sheets.new" target="_blank">sheets.new</a> 로 새 구글시트 만들기 (이름 예: 쓰담)</li>
             <li>시트 메뉴 <b>확장 프로그램 › Apps Script</b> → 원래 있던 내용 지우기</li>
-            <li><button class="sm primary" id="copy-gs">스크립트 복사</button> → 붙여넣기 → 저장(⌘S)</li>
+            <li><button class="sm primary" id="copy-gs">스크립트 복사</button> → 붙여넣기 → 저장(${IS_MAC ? '⌘S' : 'Ctrl+S'})</li>
             <li><b>배포 › 새 배포</b> → 톱니바퀴 <b>웹 앱</b> → 실행: <b>나</b> · 액세스: <b>모든 사용자</b> → 배포</li>
             <li>권한 검토 → 내 계정 → (경고가 뜨면 <b>고급 → 이동</b>) → <b>허용</b></li>
             <li>나온 <b>웹 앱 URL</b>을 오른쪽에 붙여넣고 <b>연결 확인</b></li></ol>
@@ -2093,7 +2226,7 @@ async function viewSettings(section) {
         <div class="split" style="margin-top:8px">
           <div><h3>복원할 백업 고르기</h3><div id="bk-list" class="small"><p class="muted">불러오는 중…</p></div></div>
           <div><h3>파일로 복원</h3><p class="help">받아 둔 백업 파일(.zip 또는 .db)을 고르세요. 복원 전에 지금 상태를 자동 백업합니다.</p>
-            <input type="file" id="restore-file" accept=".zip,.db"></div>
+            <input type="file" id="restore-file" aria-label="복원할 백업 파일" accept=".zip,.db"></div>
         </div>
       </div>
       <div class="card" data-pane="data" style="grid-column:1 / -1;order:3" id="update-card">
@@ -2132,12 +2265,21 @@ async function viewSettings(section) {
     clearTimeout(chip._t); chip._t = setTimeout(() => { chip.classList.remove('on'); chip.textContent = '바꾸면 바로 저장돼요'; }, 1800);
     const c = el && el.closest('.card'); if (c) { c.classList.remove('saved-flash'); void c.offsetWidth; c.classList.add('saved-flash'); }
   };
-  let saveT = null;
+  let saveT = null, saveBody = null;
+  const APPLY_ONLY = ['pc-code', 'vm-since', 'vm-kw', 'nt-folder'];   // 옆의 단추를 눌러야 적용되는 칸
   $('#settings-grid').addEventListener('change', e => {
     const el = e.target;
-    if (!el.matches('input, select, textarea') || el.closest('#cf-box') || el.closest('#ai-ext') || el.closest('#ai-detail') || el.closest('#fb-card') || el.name === 'stt_engine' || el.id === 'restore-file' || el.id === 'key') return;
+    if (!el.matches('input, select, textarea') || el.closest('#cf-box') || el.closest('#ai-ext') || el.closest('#ai-detail') || el.closest('#fb-card') || el.name === 'stt_engine' || el.id === 'restore-file' || el.id === 'key' || APPLY_ONLY.includes(el.id)) return;
+    // 값은 바뀐 그 자리에서 떠 둔다 — 저장을 기다리는 0.25초 사이에 다른 메뉴로 넘어가도 빠지지 않게
+    try { saveBody = collect(); } catch (err) { return; }
+    clearDirty(el);
     clearTimeout(saveT);
-    saveT = setTimeout(async () => { try { await save(); flashSaved(el); updateModeBadge(); } catch (err) { /* toast 표시됨 */ } }, 250);
+    saveT = setTimeout(async () => {
+      const body = saveBody; saveBody = null;
+      if (!body) return;
+      try { await api('/api/settings', body); } catch (err) { return; /* 알림은 api()가 띄운다 */ }
+      if (chip.isConnected) { flashSaved(el); updateModeBadge(); }
+    }, 250);
   });
   // ── 🧠 AI 카드: 하나 고르면 바로 바뀜 ──
   const gb = n => (n / 1e9).toFixed(1) + 'GB';
@@ -2316,13 +2458,13 @@ async function viewSettings(section) {
     if (!r.peer_enabled) {
       box.innerHTML = r.paired
         ? `<div class="small">쓰담 플러스를 쓰는 중일 때 켜져요. <a href="#/settings" id="pc-go-plus">설정 → AI → 쓰담 플러스</a></div>
-           <div class="row" style="margin-top:6px"><input id="pc-code" placeholder="다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`
+           <div class="row" style="margin-top:6px"><input id="pc-code" aria-label="다른 컴퓨터의 연결 코드" placeholder="다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`
         : `<div class="small">먼저 위에서 QR을 만들거나, 다른 컴퓨터의 연결 코드를 붙여넣어 주세요.</div>
-           <div class="row" style="margin-top:6px"><input id="pc-code" placeholder="다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`;
+           <div class="row" style="margin-top:6px"><input id="pc-code" aria-label="다른 컴퓨터의 연결 코드" placeholder="다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`;
     } else {
       box.innerHTML = `<div class="small">${r.peers ? `<span class="ok-text">✓ 다른 컴퓨터 ${r.peers}대와 맞추는 중</span>` : '<span class="muted">다른 컴퓨터를 기다리는 중</span>'}</div>
         <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="sm primary shrink" id="pc-copy">연결 코드 복사</button><span class="small muted">→ 다른 컴퓨터의 쓰담 → 설정 → 휴대폰 → 여기에 붙여넣기</span></div>
-        <div class="row" style="margin-top:6px"><input id="pc-code" placeholder="또는: 다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`;
+        <div class="row" style="margin-top:6px"><input id="pc-code" aria-label="다른 컴퓨터의 연결 코드" placeholder="또는: 다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`;
     }
     if ($('#pc-copy')) $('#pc-copy').onclick = async () => { try { await navigator.clipboard.writeText(r.qr); toast('연결 코드를 복사했어요. 다른 컴퓨터에 붙여넣어 주세요 ✓'); } catch (e) { prompt('아래 코드를 복사해 주세요', r.qr); } };
     if ($('#pc-join')) $('#pc-join').onclick = async () => {
@@ -2348,7 +2490,7 @@ async function viewSettings(section) {
     try {
       await api('/api/feedback/send', { kind: ($('input[name=fb_kind]:checked') || {}).value || 'other', message: $('#fb-msg').value,
         email: $('#fb-email').value, diag: $('#fb-diag').checked }, { silent: true });
-      r.innerHTML = '<span class="ok-text">✓ 보냈어요. 고맙습니다!</span>'; $('#fb-msg').value = ''; toast('보냈어요. 답장은 메일로 드릴게요 ✓');
+      r.innerHTML = '<span class="ok-text">✓ 보냈어요. 고맙습니다!</span>'; $('#fb-msg').value = ''; clearDirty($('#fb-msg')); toast('보냈어요. 답장은 메일로 드릴게요 ✓');
     } catch (err) { r.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
     btn.disabled = false;
   };
@@ -2371,7 +2513,8 @@ async function viewSettings(section) {
   $('#restore-file').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     if (!confirmBox(`'${f.name}' 백업으로 지금 기록을 바꿀까요?\n(지금 상태는 자동으로 따로 백업됩니다)`)) { e.target.value = ''; return; }
-    const r = await api('/api/restore/upload', f);
+    let r;
+    try { r = await api('/api/restore/upload', f); } finally { e.target.value = ''; }   // 실패해도 같은 파일을 다시 고를 수 있게
     toast(`복원했습니다 — 학급 ${r.counts.classes}, 학생 ${r.counts.students}, 기록 ${r.counts.notes}`); router(true);
   };
   renderWhisper(); renderGoogle(); renderBackups(); renderCloudFolder(); renderPairing();
@@ -2389,8 +2532,8 @@ async function viewSettings(section) {
     const opts = sel => '<option value="">-</option>' + ttClasses.map(c => `<option value="${c.id}" ${String(c.id) === String(sel) ? 'selected' : ''}>${esc(shortClassName(c))}</option>`).join('');
     $('#tt-box').innerHTML = ttClasses.length ? `<table class="tt"><thead><tr><th>교시</th>${days.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>
       ${periods.map((p, i) => `<tr><th>${i + 1}<div class="muted" style="font-weight:400">${esc(p.trim())}</div></th>
-        ${days.map((d, j) => { const k = `${j + 1}-${i + 1}`; return `<td class="${timetable[k] ? 'set' : ''}"><select data-k="${k}">${opts(timetable[k])}</select></td>`; }).join('')}</tr>`).join('')}
-      </tbody></table><p class="help">바꾼 뒤 아래 <b>설정 저장</b>을 누르세요.</p>` : '<p class="muted">먼저 학급을 만들어야 시간표를 채울 수 있습니다.</p>';
+        ${days.map((d, j) => { const k = `${j + 1}-${i + 1}`; return `<td class="${timetable[k] ? 'set' : ''}"><select data-k="${k}" aria-label="${d}요일 ${i + 1}교시 학급">${opts(timetable[k])}</select></td>`; }).join('')}</tr>`).join('')}
+      </tbody></table><p class="help">바꾸면 바로 저장돼요.</p>` : '<p class="muted">먼저 학급을 만들어야 시간표를 채울 수 있습니다.</p>';
     $$('#tt-box select').forEach(sel => sel.onchange = () => {
       if (sel.value) timetable[sel.dataset.k] = +sel.value; else delete timetable[sel.dataset.k];
       sel.parentElement.classList.toggle('set', !!sel.value);
@@ -2486,7 +2629,7 @@ async function renderCloudFolder(d) {
   box.innerHTML = `<div class="section-title"><h3 style="margin:0">내 클라우드 폴더에도 백업</h3><span class="badge">꺼짐</span></div>
     <p class="help">폴더를 정하면 날마다 복원용 파일(.zip)과 엑셀 파일(.xlsx)을 그 폴더에 둡니다. 엑셀은 쓰담이 없어도 열 수 있고, 관찰 기록 · 초안의 모든 버전 · 녹음을 받아쓴 글이 들어 있습니다. 쓰담 서버로는 보내지 않고, 클라우드에 올리는 일은 그 클라우드 프로그램이 합니다.</p>
     ${d.candidates.length ? `<div class="row" style="margin-top:8px;flex-wrap:wrap">${d.candidates.map(c => `<button class="shrink cf-pick" data-id="${esc(c.id)}" title="${esc(c.path)}">${esc(c.name)}에 켜기</button>`).join('')}</div>` : ''}
-    <div class="row" style="margin-top:8px"><input id="cf-path" placeholder="다른 폴더 주소 붙여넣기 (USB · 공유 폴더도 됩니다)"><button class="shrink" id="cf-set">이 폴더에 켜기</button></div>`;
+    <div class="row" style="margin-top:8px"><input id="cf-path" aria-label="백업할 폴더 주소" placeholder="다른 폴더 주소 붙여넣기 (USB · 공유 폴더도 됩니다)"><button class="shrink" id="cf-set">이 폴더에 켜기</button></div>`;
   const on = r => `이 폴더에 백업을 켰습니다 — ${r.folder}`;
   $$('.cf-pick', box).forEach(b => b.onclick = e => run(e.target, '/api/backup-folder', { candidate: b.dataset.id }, on));
   $('#cf-set').onclick = e => { const p = $('#cf-path').value.trim(); if (p) run(e.target, '/api/backup-folder', { path: p }, on); };
@@ -2504,8 +2647,11 @@ async function renderBackups() {
     + (d.drive_error ? `<p class="bad-text small">드라이브 목록을 못 불러옴: ${esc(d.drive_error)}</p>` : '');
   $$('.bk-go', box).forEach(b => b.onclick = async () => {
     if (!confirmBox(`'${b.dataset.name}' 백업으로 지금 기록을 바꿀까요?\n(지금 상태는 자동으로 따로 백업됩니다)`)) return;
+    const label = b.textContent;
     b.disabled = true; b.textContent = '복원 중…';
-    const r = await api('/api/restore', { kind: b.dataset.kind, id: b.dataset.id, name: b.dataset.name });
+    let r;
+    try { r = await api('/api/restore', { kind: b.dataset.kind, id: b.dataset.id, name: b.dataset.name }); }
+    catch (err) { b.disabled = false; b.textContent = label; return; }   // 알림은 api()가 띄운다
     toast(`복원했습니다 — 학급 ${r.counts.classes}, 학생 ${r.counts.students}, 기록 ${r.counts.notes}`); router(true);
   });
 }
@@ -2632,9 +2778,9 @@ async function renderSources() {
     </div>
     <div class="source">
       <div class="source-head"><h3>③ iCloud '쓰담 녹음' 폴더 / 단축어 ${src.inbox.exists ? '<span class="badge green">작동 중</span>' : ''}</h3>
-        <button class="sm" id="inbox-open">${src.inbox.exists ? 'Finder에서 열기' : '폴더 만들기'}</button></div>
+        <button class="sm" id="inbox-open">${src.inbox.exists ? (IS_MAC ? 'Finder에서 열기' : '폴더 열기') : '폴더 만들기'}</button></div>
       <p>이 폴더에 들어온 오디오·텍스트(.txt)를 자동으로 가져옵니다. 아이폰 <b>단축어</b>로 '한 번 눌러 녹음 → 자동 저장' 버튼을 만들 때 사용합니다 (사용설명서 참고).</p>
-      <p class="muted small">${esc(src.inbox.dir)}</p>
+      <p class="muted small" title="${esc(src.inbox.dir)}">${esc(prettyPath(src.inbox.dir))}</p>
     </div>`;
   const setVM = async (extra) => {
     const r = await api('/api/sources/voicememo', Object.assign({ enabled: $('#vm-on').checked }, extra || {}));
@@ -2681,7 +2827,7 @@ async function checkPlusRenew() {
     const u = p && p.loggedIn && p.sub;
     const b = $('#plus-banner');
     if (!u || !u.active || u.autoRenew || u.plan === 'staff' || (u.daysToEnd ?? 99) > 7) { b.classList.add('hidden'); return; }
-    const key = 'plus-renew-hide-' + new Date().toISOString().slice(0, 10);
+    const key = 'plus-renew-hide-' + today();
     try { if (localStorage.getItem(key)) return; } catch (e) { /* */ }
     const end = new Date(u.endsAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
     b.innerHTML = `<b>💜 쓰담 플러스가 ${u.daysToEnd ? u.daysToEnd + '일 뒤' : '오늘'}(${end}) 끝나요</b> 이용 기간이 끝나도 기존 무료 기능은 계속 쓸 수 있어요.
@@ -3024,15 +3170,16 @@ async function updatePending() {
 }
 
 $('#btn-quit').onclick = async () => {
-  if (!confirmBox('쓰담을 종료할까요? (진행 중인 AI 작업은 중단됩니다)')) return;
+  if (!confirmBox((unsavedText() || modalHasTyped() ? '저장하지 않은 글이 있어요. ' : '') + '쓰담을 종료할까요? (진행 중인 AI 작업은 중단됩니다)')) return;
   quitting = true;
   try { await api('/api/shutdown', {}); } catch (e) { /* */ }
-  document.body.innerHTML = '<div class="empty"><h2>종료했습니다</h2><p>이 창을 닫아도 됩니다. 다시 쓰려면 "쓰담 시작"을 실행하세요.</p></div>';
+  document.body.innerHTML = '<div class="empty"><h2>종료했어요</h2><p>이 창은 닫아도 돼요. 다시 쓰려면 쓰담을 열어 주세요.</p></div>';
 };
 
 document.addEventListener('focusout', () => {
   if (refreshPending && $('#modal').classList.contains('hidden')) {
     setTimeout(() => {
+      if (!refreshPending || !$('#modal').classList.contains('hidden')) return;   // 그 사이 이미 다시 그렸거나 창이 열렸다
       const ae = document.activeElement;
       // 설정 → AI 칸(쓰담 플러스 로그인 등) 안에서 옮겨 다니는 중이면 새로 그리지 않음
       if (ae && ae.closest && ae.closest('#ai-detail, #ai-tiles')) return;

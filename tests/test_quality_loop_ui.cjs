@@ -54,6 +54,7 @@ function harness(section) {
       mounted();
     },
     closeModal: () => { closed++; detachModal(); },
+    clearDirty: el => { if (el) delete el.dataset.dirty; },
   });
   vm.runInContext(block('  const isCurrentEditor = () =>', '  const renderSources = () =>'), context);
   const sections = {

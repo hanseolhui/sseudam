@@ -87,7 +87,7 @@ async function banner(sub, loggedIn = true) {
   const close = {};
   const context = vm.createContext({api: async () => ({loggedIn, sub, renewUrl: 'https://unexpected.example/buy'}),
     $: selector => selector === '#plus-banner' ? b : close,
-    localStorage: {getItem: () => null, setItem() {}}, Date});
+    localStorage: {getItem: () => null, setItem() {}}, Date, today: () => '2026-11-03'});
   vm.runInContext(js.slice(js.indexOf('async function checkPlusRenew()'), js.indexOf('// 업데이트 안내 문구')), context);
   await context.checkPlusRenew();
   return {b, close};

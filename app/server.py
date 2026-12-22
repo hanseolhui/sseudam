@@ -625,14 +625,15 @@ def recordings_list(h, q, b):
         where, args = "WHERE r.class_id=?", [int(q["class_id"])]
     recs = db.rows(conn, """SELECT r.id, r.class_id, r.kind, r.title, r.recorded_at, r.status, r.error, r.original_name,
                r.audio_path IS NOT NULL AS has_audio, length(r.transcript) AS transcript_len,
-               c.grade, c.class_no, c.subject,
+               c.grade, c.class_no, c.subject, c.kind AS ckind,
                (SELECT COUNT(*) FROM notes n WHERE n.recording_id=r.id) AS notes,
                (SELECT COUNT(*) FROM unmatched u WHERE u.recording_id=r.id) AS unmatched
                FROM recordings r LEFT JOIN classes c ON c.id=r.class_id %s
                ORDER BY r.recorded_at DESC, r.id DESC LIMIT 500""" % where, args)
     conn.close()
     for r in recs:
-        r["label"] = db.class_label(r) if r.get("grade") else "학급 미지정"
+        # 학년·반 없이 이름만 있는 학급(동아리 · 유아반 · 학원 반)도 제 이름으로. r.kind 는 녹음 유형이라 학급 유형을 따로 넘긴다
+        r["label"] = db.class_label(dict(r, kind=r.get("ckind"))) if r.get("class_id") else "학급 미지정"
     return {"recordings": recs}
 
 
@@ -1219,6 +1220,10 @@ def drafts_save(h, q, b):
             conn.execute("UPDATE drafts SET content=?, bytes=?, status=? WHERE id=?",
                          (content, db.neis_bytes(content), status, did))
         else:
+            # 같은 글을 연달아 저장하면(단추를 두 번 누름) 똑같은 버전을 또 만들지 않는다
+            last = db.row(conn, "SELECT id, content, status FROM drafts WHERE student_id=? AND area=? ORDER BY id DESC LIMIT 1", (sid, area))
+            if last and last["content"] == content and (last["status"] or "초안") == status:
+                return {"ok": True, "id": last["id"], "same": True}
             src = db.row(conn, "SELECT ai_text, origin, sources FROM drafts WHERE id=? AND student_id=? AND area=?",
                          (b.get("source_draft_id"), sid, area)) or {}
             did = conn.execute("INSERT INTO drafts(student_id, content, bytes, status, area, ai_text, origin, sources) VALUES (?,?,?,?,?,?,?,?)",
