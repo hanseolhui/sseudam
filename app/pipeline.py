@@ -783,6 +783,10 @@ def _name_hits(conn, rid):
     return r, text, hits
 
 
+# 이름 뒤에 이런 조사가 붙었으면 그 문장의 주인공이 아니라 대상이다 ('민지를', '민지한테', '바다에')
+_OBLIQUE = re.compile(r"이?(?:에게서|한테서|에게|한테|에서|으로|처럼|보다|까지|부터|을|를|에|의|로|께)(?![가-힣])")
+
+
 def rule_segment(rid):
     """전사문에서 학생 이름이 언급된 지점을 기준으로 내용을 나눈다."""
     conn = db.connect()
@@ -795,12 +799,16 @@ def rule_segment(rid):
             conn.commit()
             return {"ok": True, "matched": 0, "unmatched": 0, "general": True}
         # 각 언급이 포함된 문장의 시작점부터 다음 언급 문장 직전까지를 그 학생 몫으로 본다
-        starts = []
-        for start, _end, _s in hits:
+        starts, kept = [], []
+        for start, end, s in hits:
             st = _sentence_start(text, start)
             if starts and st <= starts[-1]:
-                st = start  # 같은 문장에 두 학생이 나오면 이름 위치에서 자름
+                if s["id"] != kept[-1][2]["id"] and _OBLIQUE.match(text, end):
+                    continue    # '가람이는 민지를 도와줌', '나래는 바다에 대한 글을 씀' — 앞 학생의 이야기 속에 나온 말
+                st = start      # 같은 문장에 두 학생이 나오면 이름 위치에서 자름
             starts.append(st)
+            kept.append((start, end, s))
+        hits = kept
         # 한 교시를 통째로 녹음한 긴 녹음: 이름 사이에 수업 설명이 길게 끼므로
         # 이름이 나온 문장 + 뒤로 몇 문장만 그 학생 몫으로 (수업 설명이 학생 기록에 붙지 않게)
         long_rec = len(text) > LONG_RECORDING_CHARS

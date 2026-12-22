@@ -78,6 +78,15 @@ class SplitByNameTests(Base):
         self.assertEqual(found("방민지는 기록을 맡음. 꼼꼼하게 정리함."), ["박민지"])           # 자모 하나 틀린 성
         self.assertEqual(found("이 나 래는 발표를 잘함."), ["이나래"])                         # 글자 사이 띄어쓰기
 
+    def test_a_name_inside_another_students_sentence_does_not_cut_it(self):
+        cid = self.make_class(2, 1, ROSTER + ["한바다"])
+        for text in ["가람이는 민지를 도와 실험을 끝까지 마침.", "김가람은 바다에 대한 글에서 근거를 들어 말함.",
+                     "가람이는 나래한테 풀이 방법을 설명해 줌."]:
+            notes, _, _ = self.split(cid, text)
+            self.assertEqual(notes, [("김가람", text)], text)
+        notes, _, _ = self.split(cid, "가람이는 발표를 맡고 나래는 기록을 맡음.")          # 둘 다 주인공이면 지금처럼 나눈다
+        self.assertEqual([n for n, _ in notes], ["김가람", "이나래"])
+
     def test_numbers_mean_students_only_where_they_are_called(self):
         cid = self.make_class(2, 1, ROSTER)
         notes, _, _ = self.split(cid, "3번 발표 잘함. 5번은 질문을 많이 함. 그리고 4번 학생이 사회를 봄.")
