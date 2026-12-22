@@ -4,12 +4,22 @@
 import re
 
 FORBIDDEN_TERMS = [
-    "토익", "TOEIC", "토플", "TOEFL", "텝스", "TEPS", "HSK", "JLPT", "DELF", "IELTS",
-    "교외", "외부 대회", "올림피아드", "경시대회", "공모전", "수상", "입상", "금상", "은상", "동상", "대상을",
-    "논문", "학회", "특허", "출판", "저서", "발명",
-    "해외", "어학연수", "유학",
-    "부모", "아버지", "어머니", "아빠", "엄마", "가정형편", "직업이",
+    "토익", "TOEIC", "토플", "TOEFL", "텝스", "TEPS", "HSK", "JLPT", "JPT", "DELF", "IELTS", "아이엘츠", "오픽", "OPIc",
+    "모의고사", "학력평가", "석차", "능력검정", "자격증", "장학금", "장학생",
+    "교외", "외부 대회", "올림피아드", "경시대회", "공모전", "입상", "금상", "은상", "동상",
+    "논문", "학회", "특허", "출판", "저서",
+    "어학연수",
+    "아버지", "어머니", "아빠", "엄마", "가정형편", "직업이",
     "학원", "과외", "인강",
+]
+# 낱말만 보면 헛경고가 나는 것은 앞뒤 말까지 본다: (알릴 말, 찾는 식)
+FORBIDDEN_CONTEXT = [
+    ("수상", r"수상(?!한\s*(?:점|사람|행동|낌새|물체|것|느낌)|쩍|스러|하게|히)"),      # '수상한 점을 발견'
+    ("대상을", r"대상을\s*(?:수상|받|차지|타|탔)"),                                   # '설문 대상을 정하고'
+    ("해외", r"해외\s*(?:어학\s*)?(?:연수|봉사|활동|체험|탐방|캠프|여행|대회|거주|생활|경험|파견)"),   # '해외 사례와 비교'
+    ("유학", r"(?:해외|조기|어학|미국|영국|호주|캐나다|중국|일본)\s*유학|유학\s*(?:경험|생활|시절|중|준비|을\s*(?:다녀|가|떠))"),   # '조선 유학 사상'
+    ("부모", r"부모(?!\s*세대)"),                                                    # '부모 세대와 자녀 세대'
+    ("발명", r"발명\s*(?:품\s*)?(?:경진|대회|교실|영재|특허|전시|왕)"),               # '발명 아이디어 수업'
 ]
 
 
@@ -207,28 +217,55 @@ def weak_rule(settings):
     return WEAK_OMIT if omit_weak(settings) else WEAK_KEEP
 
 
+_OWN_JOSA = r"(?:이가|이는|이도|이를|이랑|이|가|는|은|도|를|을|랑|와|과|의)?(?![가-힣])\s*"
+
+
 def strip_names(text, student):
-    """관찰기록 속 학생 이름(성 뺀 이름 포함)을 지워서 AI가 본문에 이름을 쓰지 않게."""
+    """관찰기록 속 학생 이름(성 뺀 이름 포함)을 지워서 AI가 본문에 이름을 쓰지 않게.
+    성 뺀 이름은 낱말 경계에서만 지운다 — '지수함수'(박지수) · '목소리'(박소리) · '~에 대한'(김대한)은 그대로."""
     import re
-    name = (student or {}).get("name") or ""
+    import names
+    name = names.compact((student or {}).get("name"))
     t = text or ""
-    for n in sorted({name, name[1:] if len(name) >= 3 else ""} - {""}, key=len, reverse=True):
-        t = re.sub(re.escape(n) + r"(이가|이는|이도|이를|이랑|이|가|는|은|도|를|을|랑|와|과|의)?\s*", "", t)
+    if not name:
+        return t.strip()
+
+    def drop(pattern, key, t):
+        def cut(m):
+            found = m.group(0)
+            if names.linking_word(key, t, m.start() + found.find(key)):
+                return found
+            return ""
+        t = re.sub(pattern + _OWN_JOSA, cut, t)
+        # '민지한테 질문함'처럼 뒤에 다른 조사가 붙었으면 이름 자리만 '학생'으로
+        return re.sub(pattern + r"(?=(?:%s){1,2}(?![가-힣]))" % names.JOSA, "학생", t)
+    if len(name) >= 3:
+        t = drop(re.escape(name), name, t)
+        t = t.replace(name, "")
+    else:
+        t = drop(r"(?<![가-힣])" + re.escape(name), name, t)
+    for g in names.givens(name):
+        near = names.near_surnames(name[:1])
+        t = drop(r"(?<![가-힣])%s%s" % ("[%s]?" % near if near else "", re.escape(g)), g, t)
     return t.strip()
 
 
-def clean_draft(text, student=None):
-    """AI 초안에서 세특에 쓰면 안 되는 군더더기를 걸러낸다: 날짜·'오늘', '학생은', 학생 이름, 머리말."""
+def clean_draft(text, student=None, area=None):
+    """AI 초안에서 세특에 쓰면 안 되는 군더더기를 걸러낸다: 날짜·'오늘', '학생은', 학생 이름, 머리말.
+    학부모 · 회원에게 보내는 글(학교 밖 영역)은 날짜가 내용이라('12월 5일까지 해 오면') 날짜와 '오늘'을 그대로 둔다."""
     import re
+    import db
     t = (text or "").strip().strip('"').strip()
     t = re.sub(r"^```\w*\s*|\s*```$", "", t).strip()
     t = re.sub(r"^(세특\s*초안|초안|답변)\s*[:：]\s*", "", t)
-    # 날짜: 2026년 10월 24일 / 2026 년 10 월 24 일 / 10월 24일 / 2026-10-24 / 2026.10.24 (+ '에', '의')
-    t = re.sub(r"(\d{4}\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일(\s*\([월화수목금토일]\))?\s*(에|의|에는)?\s*", "", t)
-    t = re.sub(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}\s*(에|의)?\s*", "", t)
-    t = re.sub(r"(오늘|어제|금일|이번\s*시간)(의|에|은|는)?\s+", "", t)
-    # 반·번호 말 ('육반', '2학년 6반', '3번')
-    t = re.sub(r"((?<![가-힣])([일이삼사오육]|\d)\s*학년\s*)?(?<![가-힣\d])(십?[일이삼사오육칠팔구]|\d{1,2})\s*반(?![가-힣])\s*", "", t)
+    if area is None or area in db.SCHOOL_AREA_IDS:
+        # 날짜: 2026년 10월 24일 / 2026 년 10 월 24 일 / 10월 24일 / 2026-10-24 / 2026.10.24 (+ '에', '의')
+        t = re.sub(r"(\d{4}\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일(\s*\([월화수목금토일]\))?\s*(에|의|에는)?\s*", "", t)
+        t = re.sub(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}\s*(에|의)?\s*", "", t)
+        t = re.sub(r"(오늘|어제|금일|이번\s*시간)(의|에|은|는)?\s+", "", t)
+    # 반·번호 말 ('2학년 6반', '육반'). '일반 화학' · '이 반 친구들'의 '일 · 이'는 숫자가 아니다
+    t = re.sub(r"(?<![가-힣])([일이삼사오육]|\d)\s*학년\s*(십?[일이삼사오육칠팔구]|\d{1,2})\s*반(?![가-힣])\s*", "", t)
+    t = re.sub(r"(?<![가-힣\d])(십?[삼사오육칠팔구]|십[일이]?|\d{1,2})\s*반(?![가-힣])\s*", "", t)
     if student:
         t = strip_names(t, student)
     t = re.sub(r"^(이\s*)?학생은\s*", "", t)
@@ -505,6 +542,9 @@ def check_forbidden(text):
     for t in FORBIDDEN_TERMS:
         if t.lower() in low and t not in found:
             found.append(t)
+    for label, pattern in FORBIDDEN_CONTEXT:
+        if label not in found and re.search(pattern, text or ""):
+            found.append(label)
     return found
 
 
@@ -585,14 +625,24 @@ def draft_batch(class_info, items, settings, area="subject", context=None):
 [1번] 초안 본문…
 [2번] 초안 본문…
 """
+    if any(st.get("number") is None for st, _n, _t in items):
+        out += "번호가 없는 사람은 아래에 적힌 표시([가12] 같은 꼴)를 그대로 맨 앞에 붙이기.\n"
     for st, notes, target in items:
-        tag = "%s번" % (st.get("number") if st.get("number") is not None else st["id"])
+        tag = batch_tag(st)
         lines = []
         for n in notes:
             t = strip_names(pipeline.strip_class_words(n["content"]), st)
             lines.append("- [%s%s] %s" % (n.get("kind") or "", ("/" + n["category"]) if n.get("category") else "", t))
         out += "\n### [%s]%s\n%s\n" % (tag, (" (분량 %d바이트 이내)" % int(target)) if target else "", "\n".join(lines))
     return out
+
+
+def batch_tag(student):
+    """반 전체 요청문에서 한 사람을 가리키는 표시. 번호가 없으면(동아리 등) 번호와 겹치지 않는 [가12] 꼴 —
+    내부 번호를 'N번'으로 내면 붙여넣을 때 진짜 N번 학생에게 붙는다."""
+    if student.get("number") is not None:
+        return "%s번" % student["number"]
+    return "가%s" % student["id"]
 
 
 def expand(text, target_bytes, current_bytes, notes_text=""):

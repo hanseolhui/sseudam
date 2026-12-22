@@ -9,16 +9,32 @@ import unicodedata
 import namemask
 
 EMAIL = re.compile(r"(?<![\w.+-])[\w][\w.!#$%&'*+/=?^_`{|}~-]*[ ]*@[ ]*(?:[a-z0-9-]+[ ]*\.[ ]*)+[a-z]{2,63}(?![a-z0-9-])", re.I)
-SEP = r"[ .()\-]{0,3}"
+SEP = r"[ .()\-/·]{0,3}"
 AREA = r"(?:1[016789]|2|[3-6][1-5]|70|80|50[2-8])"
-PHONE = re.compile(r"(?<![0-9])(?:(?:\+?82" + SEP + r"(?:0" + SEP + r")?|0)" + AREA + SEP + r"[0-9]{3,4}" + SEP + r"[0-9]{4}|1[568][0-9]{2}" + SEP + r"[0-9]{4})(?![0-9])")
-ID = re.compile(r"(?<![0-9])[0-9]{6}" + SEP + r"[1-8][0-9]{6}(?![0-9])")
-NORMALIZE = str.maketrans({"\u200b":None, "\u200c":None, "\u200d":None, "\ufeff":None, "–":"-", "—":"-", "−":"-", "‐":"-", "‑":"-", "\u00a0":" "})
+# 대표번호(1588-0000)는 '-'로 잇거나 붙여 쓴 것만 — 띄어 쓴 네 자리 수 둘은 전화번호로 보지 않는다
+PHONE = re.compile(r"(?<![0-9])(?:(?:\+?82" + SEP + r"(?:0" + SEP + r")?|0)" + AREA + SEP + r"[0-9]{3,4}" + SEP + r"[0-9]{4}|(1[568][0-9]{2})-?([0-9]{4}))(?![0-9])")
+ID = re.compile(r"(?<![0-9])([0-9]{2})([0-9]{2})([0-9]{2})(" + SEP + r")[1-8][0-9]{6}(?![0-9])")
+# 숨은 글자 · 여러 모양의 줄표 · 전각 글자(０１０)만 맞춘다. 위첨자(x²) · 아래첨자(H₂O) · 동그라미 숫자(①)는 내용이라 그대로 둔다
+NORMALIZE = {0x200b: None, 0x200c: None, 0x200d: None, 0xfeff: None, 0x00a0: " ", 0x3000: " "}
+NORMALIZE.update({ord(ch): "-" for ch in "–—−‐‑"})
+NORMALIZE.update({code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)})
+
+
+def _phone(m):
+    if m.group(1) and 1000 <= int(m.group(2)) <= 2099 and int(m.group(2)) > int(m.group(1)):
+        return m.group(0)      # 1592-1598(연도) · 1500-2000자(범위)는 전화번호가 아니다
+    return "[전화번호 가림]"
+
+
+def _id(m):
+    if not m.group(4) and not (1 <= int(m.group(2)) <= 12 and 1 <= int(m.group(3)) <= 31):
+        return m.group(0)      # 붙여 쓴 열세 자리인데 앞이 생년월일 꼴이 아니다 (ISBN 9788901234567)
+    return "[식별번호 가림]"
 
 
 def redact_contacts(text):
-    text = unicodedata.normalize("NFKC", text or "").translate(NORMALIZE).replace("\r\n", "\n").replace("\r", "\n")
-    for pattern, replacement in ((EMAIL, "[이메일 가림]"), (ID, "[식별번호 가림]"), (PHONE, "[전화번호 가림]")):
+    text = unicodedata.normalize("NFC", text or "").translate(NORMALIZE).replace("\r\n", "\n").replace("\r", "\n")
+    for pattern, replacement in ((EMAIL, "[이메일 가림]"), (ID, _id), (PHONE, _phone)):
         text = pattern.sub(replacement, text)
     return text
 

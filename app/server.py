@@ -1086,15 +1086,21 @@ def drafts_batch_preview(h, q, b):
             raise ApiError("기재 영역을 확인하세요.")
         students = db.rows(conn, "SELECT * FROM students WHERE class_id=?", (c["id"],))
         text = (b.get("text") or "").replace("**", "")
-        parts = re.split(r"(?m)^\s*(?:#+\s*)?\[?\s*(\d{1,5})\s*번\s*\]?\s*[:：.)-]?\s*", text)
+        # 머리표: [3번] 은 번호, [가12] 는 번호가 없는 학생 (prompts.batch_tag 가 붙인 표시)
+        parts = re.split(r"(?m)^\s*(?:#+\s*)?\[?\s*(\d{1,5}\s*번|가\s*\d{1,9})\s*\]?\s*[:：.)-]?\s*", text)
         items, issues, seen = [], [], set()
         for i in range(1, len(parts) - 1, 2):
-            num, content = int(parts[i]), parts[i + 1].strip()
-            matches = [st for st in students if st["number"] == num]
-            if len(matches) != 1 or not content or num in seen:
-                issues.append(f"{num}번: 없는 번호·중복 번호·빈 내용인지 확인하세요.")
+            tag, content = re.sub(r"\s", "", parts[i]), parts[i + 1].strip()
+            if tag.startswith("가"):
+                num = None
+                matches = [st for st in students if st["id"] == int(tag[1:]) and st["number"] is None]
+            else:
+                num = int(tag[:-1])
+                matches = [st for st in students if st["number"] == num]
+            if len(matches) != 1 or not content or tag in seen:
+                issues.append(f"{tag}: 없는 번호·중복 번호·빈 내용인지 확인하세요.")
                 continue
-            seen.add(num)
+            seen.add(tag)
             st = matches[0]
             previous = db.row(conn, "SELECT id, content, status FROM drafts WHERE student_id=? AND area=? ORDER BY id DESC LIMIT 1", (st["id"], area)) or {}
             target = db.row(conn, "SELECT bytes FROM student_targets WHERE student_id=? AND area=?", (st["id"], area)) or {}
@@ -2142,6 +2148,11 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
     ensure_token()
     ensure_upload_token()
+    try:
+        import whisper
+        whisper.clear_work()   # 받아쓰는 도중 꺼져서 남은 녹음 사본 치우기 (이 시점엔 도는 작업이 없다)
+    except Exception:  # noqa
+        pass
     pipeline.start_worker()
     db.start_daily_backup()   # 켜 둔 채 날짜가 바뀌어도 그날 자동 백업
     import cloudfolder

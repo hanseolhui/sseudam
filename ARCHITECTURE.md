@@ -11,6 +11,7 @@
 - `app/pipeline.py`: 받아쓰기·분리·초안 작업. 선택과 사용 가능 조건에 따라 실제 처리 방식이 달라질 수 있습니다.
 - `app/whisper.py`, `app/localai.py`: Whisper 받아쓰기와 Apple 기기 내 기록 정리. 별도 텍스트 모델 엔진·다운로드·외부 로컬 앱 연결은 제거했습니다.
 - `app/cloudai.py`, `app/gemini.py`: 선택한 외부 API. 녹음의 외부 받아쓰기는 Gemini 경로입니다.
+- `app/names.py`: 글에서 학생 이름을 찾는 규칙(성 뺀 이름은 낱말 경계에서만 · 두 글자 성 · 자모 하나 틀린 이름). 학생별 나누기 · 이름 가리기 · 초안 다듬기가 같이 씁니다.
 - `app/plus.py`, `app/namemask.py`: 플러스 로그인·구독·외부 AI 처리. 학생 이름을 가린 텍스트를 전송하며, 이름 가리기가 내용 전체의 익명화를 보장하지는 않습니다.
 - `app/static/app.js`: UI. 작업 상태 조회는 하나의 진행 중 요청을 공유합니다.
 - `app/sheets.py`, `app/sync_text.py`, `app/relay.py`: 설정한 연동 경로. 사용자가 켠 기능과 연결에 따라 외부 전송이 발생합니다.

@@ -240,6 +240,11 @@ def _initial_prompt(students, kind):
     return (base + (" 학생: " + names + "." if names else ""))[:600]
 
 
+def clear_work():
+    """윈도우에서 받아쓰는 도중 프로그램이 꺼지면 모델 폴더의 _work 에 녹음 사본이 남는다. 켤 때 치운다."""
+    shutil.rmtree(os.path.join(MODEL_DIR, "_work"), ignore_errors=True)
+
+
 def transcribe(audio_path, students=None, kind="수업", on_progress=None, model_id=None):
     """녹음을 이 맥 안에서만 글자로 바꾼다 (외부 전송 없음)."""
     if not supported():

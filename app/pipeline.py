@@ -15,6 +15,7 @@ import traceback
 
 import db
 import gemini
+import names
 import prompts
 
 _wake = threading.Event()
@@ -261,7 +262,7 @@ def apply_draft(student_id, text, area="subject", op="draft", engine="manual", t
     import quality
     conn = db.connect()
     st = db.row(conn, "SELECT * FROM students WHERE id=?", (student_id,))
-    text = prompts.clean_draft(text, st)   # 날짜·'학생은'·학생 이름 같은 군더더기 걸러내기
+    text = prompts.clean_draft(text, st, area)   # 날짜·'학생은'·학생 이름 같은 군더더기 걸러내기
     if not text:
         conn.close()
         raise ValueError("초안이 비어 있습니다.")
@@ -305,10 +306,15 @@ def _room(s):
 
 
 def _one(cands, prefer=None):
-    """후보가 모두 같은 반(담임·교과 명단 중복)이면 한 명으로 — prefer 순서로 고름. 여러 반이면 None."""
+    """후보가 모두 같은 반(담임·교과 명단 중복)이면 한 명으로 — prefer 순서로 고름.
+    여러 반이거나, 한 명단 안에 같은 이름이 둘(서로 다른 학생)이면 None."""
+    cands = list({s.get("id", id(s)): s for s in cands or []}.values())
     if not cands:
         return None
     if len({_room(s) for s in cands}) > 1:
+        return None
+    lists = [s.get("class_id") for s in cands]
+    if None not in lists and len(set(lists)) < len(lists):
         return None
     return sorted(cands, key=prefer)[0] if prefer else cands[0]
 
@@ -340,31 +346,32 @@ def match_student(students, number, name, prefer=None):
         number = None
     if not students:
         return None
-    if name:
-        exact = [s for s in students if s["name"] == name]
-        if exact and number is not None:
-            for s in exact:
+
+    def pick(cands):
+        """번호를 같이 들었으면 그 번호의 학생부터('3번 서연이' → 3번 이서연). 아니면 한 명으로 좁혀질 때만."""
+        if number is not None:
+            for s in cands:
                 if s["number"] == number:
                     return s
-        if _one(exact, prefer):
-            return _one(exact, prefer)
-        al = [s for s in students if name in _aliases(s)]
-        if _one(al, prefer):
-            return _one(al, prefer)
+        return _one(cands, prefer)
+    if name:
+        got = pick([s for s in students if s["name"] == name]) or pick([s for s in students if name in _aliases(s)])
+        if got:
+            return got
         # 성 빼고 부른 이름 ("민수", "민수가", "서연이")
         for g in (name, re.sub(r"(이가|이는|이도|이랑|이를|이|가|는|도|랑|를|야|아)$", "", name)):
-            given = [s for s in students if len(s["name"]) >= 3 and s["name"][1:] == g]
-            if _one(given, prefer):
-                return _one(given, prefer)
+            got = pick([s for s in students if g in names.givens(s["name"])])
+            if got:
+                return got
     if number is not None:
         by_num = [s for s in students if s["number"] == number]
         if by_num and (not name or _lev(by_num[0]["name"], name) <= 1):
             return by_num[0]
     if name:
         # 받아쓰기가 한 글자 틀린 이름 ("박지운" → 박지훈) — 성이 같을 때만
-        near = [s for s in students if _lev(s["name"], name) <= 1 and s["name"][:1] == name[:1]]
-        if _one(near, prefer):
-            return _one(near, prefer)
+        got = pick([s for s in students if _lev(s["name"], name) <= 1 and s["name"][:1] == name[:1]])
+        if got:
+            return got
     return None
 
 
@@ -389,30 +396,50 @@ def _knum(w):
 _KN = r"(?:십?[일이삼사오육칠팔구]|십|\d{1,2})"
 
 
+# 'N번' 바로 뒤에 이런 말이 오면 학생 번호가 아니라 문제 번호 · 횟수다
+_NOT_STUDENT = r"(?!\s*(?:문제|문항|보기|선지|답|줄|째|정도|이상|넘게|연속|반복))"
+
+
 def normalize_class_words(text):
-    """받아쓰기가 글자로 적은 반·번호를 숫자로: '이학년 육반' → '2학년 6반', '육반' → '6반', '삼번' → '3번'."""
+    """받아쓰기가 글자로 적은 반·번호를 숫자로: '이학년 육반' → '2학년 6반', '육반' → '6반', '삼번' → '3번'.
+    '일반'(일반 선택) · '이 반'(이 반 아이들) · '이번'(이번 시간)은 흔한 말이라 숫자로 바꾸지 않는다."""
     t = text or ""
     t = re.sub(r"(?<![가-힣])([일이삼사오육]|\d)\s*학년\s*(%s)\s*반" % _KN,
                lambda m: "%d학년 %d반" % (_knum(m.group(1)), _knum(m.group(2))), t)
-    t = re.sub(r"(?<![가-힣\d])(%s)\s*반(?![가-힣])" % _KN, lambda m: "%d반" % _knum(m.group(1)), t)
-    t = re.sub(r"(?<![가-힣\d])(%s)\s*번(?=[\s,.]|$)" % _KN, lambda m: "%d번" % _knum(m.group(1)), t)
+    t = re.sub(r"(?<![가-힣\d])(%s)\s*반(?![가-힣])" % _KN,
+               lambda m: m.group(0) if m.group(1) in ("일", "이") else "%d반" % _knum(m.group(1)), t)
+    t = re.sub(r"(?<![가-힣\d])(%s)\s*번(?=[\s,.]|$)" % _KN,
+               lambda m: m.group(0) if m.group(1) == "이" else "%d번" % _knum(m.group(1)), t)
     return t
 
 
 def strip_class_words(text):
-    """관찰기록·초안에 들어간 '2학년 6반', '6반', '3번' 같은 말을 뺀다 (기록 내용만 남기기)."""
+    """관찰기록·초안에서 반을 가리키는 말('2학년 6반', '6반')과 맨 앞의 번호 호칭('3번', '3번은')을 뺀다.
+    '발표를 3번 함'(횟수) · '3번 문제'(문제 번호) · '3반과 경기함'은 기록 내용이라 그대로 둔다."""
     t = normalize_class_words(text)
-    t = re.sub(r"(\d\s*학년\s*)?\d{1,2}\s*반\s*(\d{1,2}\s*번\s*)?", "", t)
-    t = re.sub(r"(^|(?<=[\s.,]))\d{1,2}\s*번\s+", "", t)
+    t = re.sub(r"(?<![\d가-힣])(\d\s*학년\s*)?\d{1,2}\s*반(?![가-힣])\s*(\d{1,2}\s*번(?![가-힣])\s*)?", "", t)
+    t = re.sub(r"^\s*\d{1,2}\s*번(?:은|는|이|가|도)?(?![가-힣])%s[\s,]*" % _NOT_STUDENT, "", t)
     return re.sub(r"\s{2,}", " ", t).strip()
 
 
-def guess_class(conn, hint):
-    hint = normalize_class_words(hint)
-    m = re.search(r"(\d)\s*학년\s*(\d{1,2})\s*반", hint or "") or re.search(r"(?<!\d)(\d)\s*-\s*(\d{1,2})(?!\d)", hint or "")
+def guess_class(conn, hint, spoken=""):
+    """학급 찾기. hint 는 제목 · 파일 이름 · AI 가 짚은 반처럼 짧은 말이라 '6반'이나 '2-3'만 있어도 믿는다.
+    spoken 은 받아쓴 글의 앞부분 — 'N학년 N반'이거나 글 맨 앞에서 'N반'이라고 했을 때만 믿는다
+    (글 속의 '3반과 경기함', '3-2로 이김' 같은 말로 반을 정하지 않게)."""
+    cid = _class_in(conn, normalize_class_words(hint or ""), True)
+    return cid or (_class_in(conn, normalize_class_words(spoken), False) if spoken else None)
+
+
+def _class_in(conn, hint, short):
+    m = re.search(r"(\d)\s*학년\s*(\d{1,2})\s*반", hint)
+    if not m and short:
+        m = re.search(r"(?<!\d)(\d)\s*-\s*(\d{1,2})(?!\d)", hint)
     if not m:
         # '6반'만 말했을 때: 이번 학기에 6반이 하나뿐이면 그 반
-        only = re.search(r"(?<![\d학년\s])\s?(\d{1,2})반", hint or "") or re.search(r"(?:^|\s)(\d{1,2})반", hint or "")
+        if short:
+            only = re.search(r"(?<![\d학년\s])\s?(\d{1,2})반", hint) or re.search(r"(?:^|\s)(\d{1,2})반", hint)
+        else:
+            only = re.match(r"\s*(?:오늘은?\s*)?(\d{1,2})반(?![가-힣])", hint)
         if only:
             rows = [c for c in _term_classes(conn) if c.get("class_no") == int(only.group(1))]
             if len({c["grade"] for c in rows}) == 1:
@@ -651,70 +678,107 @@ def marker_segment(rid):
 
 # ───────────────────────── 규칙 기반 분리 (AI 없이) ─────────────────────────
 
+def _starts_sentence(text, pos):
+    head = text[:pos].rstrip(" \t")
+    return not head or head[-1] in ".?!。\n"
+
+
+def _reads_as_verb(key, text, start, end):
+    """이름과 글자가 같은 풀이말인가. '최선을 다해', '칠판을 지우는'처럼 목적어 바로 뒤에 온 말,
+    '학생이 지은 시'처럼 주어 바로 뒤에서 뒷말을 꾸미는 말은 이름으로 보지 않는다
+    ('모둠장을 민지가 맡음'처럼 조사가 붙은 이름은 그대로 이름)."""
+    before, after = text[max(0, start - 3):start], text[end:]
+    if re.search(r"[을를]\s+$", before):
+        return re.match(r"는?(?![가-힣])", after) is not None
+    if re.search(r"[이가]\s+$", before) and key[-1] in "은는운인한던":
+        return re.match(r"(?![가-힣])", after) is not None
+    return False
+
+
 def _name_hits(conn, rid):
-    """전사문에서 학생 이름(성 뺀 이름·별칭·한 글자 틀린 이름·N번)이 나온 자리를 찾는다.
-    돌려주는 값: (녹음, 정리된 글, [(시작, 끝, 학생)…] 위치순)"""
+    """받아쓴 글에서 학생 이름(성 뺀 이름·별칭·한 글자 틀린 이름·N번)이 나온 자리를 찾는다.
+    돌려주는 값: (녹음, 정리된 글, [(시작, 끝, 학생)…] 위치순)
+    한 명단에 같은 이름이 둘이면 누구인지 정하지 않고 '_unsure' 표시를 단 가짜 학생을 넣는다 — 그 기록은 미배정으로 간다."""
     r = _recording(conn, rid)
     if not r["class_id"]:
-        cid = guess_class(conn, (r["title"] or "") + " " + (r["transcript"] or "")[:300])
+        cid = guess_class(conn, r["title"] or "", (r["transcript"] or "")[:300])
         if cid:
             conn.execute("UPDATE recordings SET class_id=? WHERE id=?", (cid, rid))
             r["class_id"] = cid
-    students = _students(conn, r["class_id"]) or _term_students(conn)
+    in_class = _students(conn, r["class_id"])
+    students = in_class or _term_students(conn)
     if not students:
         raise ValueError("학생 명단이 있어야 나눌 수 있어요. 학급을 만들고 명단을 넣어 주세요.")
-    text = re.sub(r"\[\d{1,2}:\d{2}(?::\d{2})?\]", " ", normalize_class_words(r["transcript"] or ""))
+    text = re.sub(r"\[\d{1,3}:\d{2}(?::\d{2})?\]", " ", normalize_class_words(r["transcript"] or ""))
     text = re.sub(r"(교사|선생님|학생)\s*:", " ", text)
-    # 학생별 검색어 (긴 것 우선)
-    keys = []
+    # 학생별 검색어. 전체 이름 · 별칭은 글 어디서든, 성 뺀 이름(loose)과 두 글자 이름은 낱말 경계에서만 찾는다
+    by_key, loose = {}, {}
     for s in students:
-        names = {s["name"]} | set(_aliases(s))
-        if len(s["name"]) >= 3:
-            names.add(s["name"][1:])
-        for n in names:
-            if len(n) >= 2:
-                keys.append((n, s))
+        own = {n.strip() for n in [s["name"] or ""] + _aliases(s)}
+        for n in own:
+            if len(names.compact(n)) >= 2:
+                by_key.setdefault(n, []).append(s)
+                loose[n] = False
+        for g in names.givens(s["name"]):
+            if g not in own:
+                by_key.setdefault(g, []).append(s)
+                loose.setdefault(g, True)
     # 같은 반의 담임·교과 명단에 같은 학생이 두 번 있으면 녹음 종류(수업→교과, 상담→담임)에 맞는 쪽 하나만
     prefer = _preferrer(r["kind"], (r["title"] or "") + " " + text[:300])
-    by_key = {}
-    for n, s in keys:
-        by_key.setdefault(n, []).append(s)
     keys = []
     for n, cands in by_key.items():
         pick = _one(cands, prefer)
-        if pick:
-            keys.append((n, pick))
-        else:  # 다른 반에 같은 이름 → 말투상 가장 맞는 반으로 담되 어느 반인지는 선생님이 확인
-            keys.append((n, sorted(cands, key=prefer)[0]))
+        if not pick:
+            people = list({c["id"]: c for c in cands}.values())
+            lists = [c["class_id"] for c in people]
+            if len(set(lists)) < len(lists):   # 한 명단에 같은 이름이 둘 → 아무에게도 넣지 않고 선생님이 고르게
+                pick = {"id": "?" + n, "name": n, "number": None, "_unsure": len(people)}
+            else:  # 다른 반에 같은 이름 → 말투상 가장 맞는 반으로 담되 어느 반인지는 선생님이 확인
+                pick = sorted(cands, key=prefer)[0]
+        keys.append((n, pick))
     keys.sort(key=lambda x: -len(x[0]))
     hits = []
+
+    def taken(pos):
+        return any(h[0] <= pos < h[1] for h in hits)
     for n, s in keys:
-        # 세 글자 이상 이름은 받아쓰기가 글자 사이에 넣은 띄어쓰기도 허용 ("샘플 준이" → 샘플준)
-        pat = r"\s?".join(re.escape(ch) for ch in n) if len(n) >= 3 else re.escape(n)
+        key = names.compact(n)
+        short = loose[n] or len(key) == 2
+        if short:   # 성 뺀 이름이면 성을 자모 하나 틀리게 적은 것('방민지' → 박민지)까지
+            pat = names.short_pattern(key, (s["name"] or "")[:1] if loose[n] and not s.get("_unsure") else "")
+        else:
+            pat = names.whole_pattern(n)
         for m in re.finditer(pat, text):
-            if any(h[0] <= m.start() < h[1] for h in hits):
+            if taken(m.start()):
+                continue
+            if short:
+                at = m.end() - len(key)
+                if names.linking_word(key, text, at) or _reads_as_verb(key, text, m.start(), m.end()):
+                    continue
+            elif names.split_by_space(text, m.start(), m.group(0)):
                 continue
             hits.append((m.start(), m.end(), s))
-    # 받아쓰기가 이름을 한 글자 틀리게 적은 경우 ("박지운" → 박지훈): 성이 같은 3글자 이름 하나에만 가까우면
-    full = {}
-    for n, s in keys:
-        if len(n) == 3 and n == s["name"]:
-            full[n] = s
-    for m in re.finditer(r"[가-힣]{3,6}", text):
-        if any(h[0] <= m.start() < h[1] for h in hits):
+    # 받아쓰기가 이름을 한 글자 틀리게 적은 경우 ("박지운" → 박지훈): 성이 같은 세 글자 이름 하나와 자모 하나만 다를 때
+    full = {n: s for n, s in keys if len(n) == 3 and n == s.get("name") and not s.get("_unsure")}
+    for m in re.finditer(r"[가-힣]{3,}", text):
+        if taken(m.start()):
             continue
-        core = m.group(0)[:3]
-        if core in full:
+        core, tail = m.group(0)[:3], m.group(0)[3:]
+        if core in full or not names.TAIL.fullmatch(tail):   # 뒤에 붙은 글자가 조사뿐일 때만 ('박지운이가')
             continue
-        near = [s for n, s in full.items() if n[0] == core[0] and _lev(n, core) == 1]
+        near = [s for n, s in full.items() if n[0] == core[0] and names.typo(n, core)]
         if len(near) == 1:
             hits.append((m.start(), m.start() + 3, near[0]))
-    for m in re.finditer(r"(?:^|[\s.,])(\d{1,2})\s*번(?=[\s,.]|$)", text):
-        num = int(m.group(1))
-        st = [s for s in students if s["number"] == num]
-        pos = m.start(1)
-        if st and not any(h[0] <= pos < h[1] for h in hits):
-            hits.append((pos, m.end(), st[0]))
+    # N번: 반이 정해진 녹음에서만 (번호는 반마다 겹친다). 문장 맨 앞의 '3번', '3번은'이나 어디서든 '3번 학생'.
+    # '발표를 3번 함'(횟수) · '3번 문제'는 학생이 아니다.
+    if in_class:
+        for m in re.finditer(r"(?<![\d가-힣])(\d{1,2})\s*번(\s*학생)?(?:은|는|이|가|도)?(?=[\s,.]|$)" + _NOT_STUDENT, text):
+            pos = m.start(1)
+            if taken(pos) or not (m.group(2) or _starts_sentence(text, pos)):
+                continue
+            st = _one([s for s in in_class if s["number"] == int(m.group(1))], prefer)
+            if st:
+                hits.append((pos, m.end(), st))
     hits.sort(key=lambda h: h[0])
     return r, text, hits
 
@@ -752,20 +816,25 @@ def rule_segment(rid):
         date = (r["recorded_at"] or "")[:10] or datetime.date.today().isoformat()
         conn.execute("DELETE FROM notes WHERE recording_id=?", (rid,))
         conn.execute("DELETE FROM unmatched WHERE recording_id=?", (rid,))
-        count = 0
+        count, unsure = 0, 0
         for s, a, b in blocks:
             chunk = strip_class_words(re.sub(r"\s+", " ", text[a:b]).strip())
             if len(chunk) < 6:
                 continue
             if long_rec and len(chunk) < 30 and _is_talk(chunk):
                 continue        # 긴 수업 녹음 속 "OO 앉아요" 같은 지도 말은 기록으로 남기지 않음
+            if s.get("_unsure"):   # 한 명단에 같은 이름이 둘 → 선생님이 고르게 미배정으로
+                conn.execute("INSERT INTO unmatched(recording_id, name_heard, content, evidence, category) VALUES (?,?,?,?,?)",
+                             (rid, "%s (같은 이름 %d명)" % (s["name"], s["_unsure"]), chunk[:1200], "", "기타"))
+                unsure += 1
+                continue
             conn.execute("INSERT INTO notes(student_id, recording_id, date, kind, category, content, evidence) "
                          "VALUES (?,?,?,?,?,?,?)",
                          (s["id"], rid, date, r["kind"], "기타", chunk[:1200], ""))
             count += 1
         conn.execute("UPDATE recordings SET status='확인필요', error='' WHERE id=?", (rid,))
         conn.commit()
-        return {"ok": True, "matched": count, "unmatched": 0}
+        return {"ok": True, "matched": count, "unmatched": unsure}
     finally:
         conn.close()
 
@@ -855,10 +924,15 @@ def local_segment(rid, engine, settings=None):
                 groups[-1][1].append(sentences[i])
             else:
                 groups.append([who, [sentences[i]]])
-        count = 0
+        count, unsure = 0, 0
         for who, sents in groups:
             chunk = strip_class_words(" ".join(sents).strip())
             if len(chunk) < 6:
+                continue
+            if people[who - 1].get("_unsure"):   # 한 명단에 같은 이름이 둘 → 선생님이 고르게 미배정으로
+                conn.execute("INSERT INTO unmatched(recording_id, name_heard, content, evidence, category) VALUES (?,?,?,?,?)",
+                             (rid, "%s (같은 이름 %d명)" % (people[who - 1]["name"], people[who - 1]["_unsure"]), chunk[:1200], "", "기타"))
+                unsure += 1
                 continue
             conn.execute("INSERT INTO notes(student_id, recording_id, date, kind, category, content, evidence) "
                          "VALUES (?,?,?,?,?,?,?)",
@@ -872,7 +946,7 @@ def local_segment(rid, engine, settings=None):
             unmatched = 1
         conn.execute("UPDATE recordings SET status='확인필요', error='' WHERE id=?", (rid,))
         conn.commit()
-        return {"ok": True, "matched": count, "unmatched": unmatched}
+        return {"ok": True, "matched": count, "unmatched": unmatched + unsure}
     finally:
         try:
             conn.close()

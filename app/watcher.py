@@ -51,8 +51,8 @@ def status():
 
 # ───────────────────────── 공용: 기록 등록 ─────────────────────────
 
-def _guess_class(conn, hint_text, recorded_at):
-    cid = pipeline.guess_class(conn, hint_text or "")
+def _guess_class(conn, hint_text, recorded_at, spoken=""):
+    cid = pipeline.guess_class(conn, hint_text or "", spoken)
     return cid or pipeline.guess_class_by_time(conn, recorded_at)
 
 
@@ -84,7 +84,7 @@ def create_recording(class_id=None, kind=None, title="", recorded_at=None, audio
     conn = db.connect()
     try:
         if not class_id:
-            class_id = _guess_class(conn, hint_text + " " + (transcript or "")[:120], recorded_at)
+            class_id = _guess_class(conn, hint_text, recorded_at, (transcript or "")[:120])
         audio_path = None
         if audio_src:
             hint = ""
