@@ -98,7 +98,7 @@ def build_prompt(op, params):
         if op == "segment":
             r = _recording(conn, params["recording_id"])
             if not (r.get("transcript") or "").strip():
-                raise ValueError("전사문이 없습니다. 먼저 전사하거나 붙여넣으세요.")
+                raise ValueError("받아쓴 글이 없어요. 먼저 받아쓰거나 글을 붙여넣어 주세요.")
             c = _class_info(conn, r["class_id"])
             roster = _roster_for(conn, r)
             label = c["label"] if r["class_id"] and c["label"] else "미지정 — 아래는 이번 학기 모든 학급 명단"
@@ -164,7 +164,7 @@ def apply(op, params, text):
 def apply_transcript(rid, text, chain=False):
     text = (text or "").strip()
     if not text:
-        raise ValueError("전사문이 비어 있습니다.")
+        raise ValueError("받아쓴 글이 비어 있어요.")
     conn = db.connect()
     _set_rec(conn, rid, transcript=text, status="전사완료", error="")
     conn.close()
@@ -661,7 +661,7 @@ def _name_hits(conn, rid):
             r["class_id"] = cid
     students = _students(conn, r["class_id"]) or _term_students(conn)
     if not students:
-        raise ValueError("학생 명단이 있어야 분리할 수 있습니다. 학급을 만들고 명단을 넣어 주세요.")
+        raise ValueError("학생 명단이 있어야 나눌 수 있어요. 학급을 만들고 명단을 넣어 주세요.")
     text = re.sub(r"\[\d{1,2}:\d{2}(?::\d{2})?\]", " ", normalize_class_words(r["transcript"] or ""))
     text = re.sub(r"(교사|선생님|학생)\s*:", " ", text)
     # 학생별 검색어 (긴 것 우선)

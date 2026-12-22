@@ -38,6 +38,17 @@ def _get(url, timeout=20):
     return urllib.request.urlopen(req, timeout=timeout, context=gemini._CTX)
 
 
+def check_error_text(e):
+    """새 버전을 확인하지 못했을 때 화면에 보일 말. 파이썬 오류 원문(<urlopen error …>)은 화면에 내지 않는다."""
+    if isinstance(e, urllib.error.HTTPError):
+        if e.code in (403, 429):
+            return "지금은 새 버전을 확인할 수 없어요. 한 시간쯤 뒤에 다시 눌러 주세요."
+        return "새 버전을 확인하지 못했어요 (서버 응답 %s). 잠시 뒤에 다시 눌러 주세요." % e.code
+    if isinstance(e, (urllib.error.URLError, OSError)):   # 인터넷 끊김 · 시간 초과 · 학교망 차단
+        return "인터넷에 연결되지 않아 새 버전을 확인하지 못했어요. 쓰던 기록은 그대로 쓸 수 있어요."
+    return "새 버전을 확인하지 못했어요. 잠시 뒤에 다시 눌러 주세요."
+
+
 def check(force=False):
     import platform_util
     if platform_util.IS_STORE:   # 스토어판은 마이크로소프트 스토어가 업데이트 (앱이 스스로 코드를 받지 않음)
@@ -53,9 +64,11 @@ def check(force=False):
         if e.code == 404:
             out = {"enabled": True, "current": version.VERSION, "available": False, "message": "아직 배포된 버전이 없습니다."}
             return out
-        return {"enabled": True, "current": version.VERSION, "available": False, "error": "업데이트 확인 실패 (HTTP %s)" % e.code}
+        return {"enabled": True, "current": version.VERSION, "available": False,
+                "error": check_error_text(e), "detail": "HTTP %s" % e.code}
     except Exception as e:  # noqa
-        return {"enabled": True, "current": version.VERSION, "available": False, "error": "업데이트 확인 실패: %s" % e}
+        return {"enabled": True, "current": version.VERSION, "available": False,
+                "error": check_error_text(e), "detail": str(e)[:200]}
     latest = (rel.get("tag_name") or "").lstrip("vV")
     asset = next((a for a in rel.get("assets", []) if a.get("name") == version.UPDATE_ASSET), None)
     out = {

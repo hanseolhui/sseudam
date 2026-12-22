@@ -399,6 +399,18 @@ audio { width: 100%; margin: 8px 0; }
 
 /* ───────── 귀여운 대시보드 차트 ───────── */
 .stats.fun .stat { overflow: hidden; }
+/* 카드 다섯 장이 4+1 로 넘어가 빈자리가 생기지 않게: 넓으면 한 줄, 중간이면 3+2, 좁으면 1 · 2 · 1 · 1 */
+.stats.fun { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1240px) {
+  .stats.fun { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .stats.fun .stat { grid-column: span 2; }
+  .stats.fun .ring-stat { grid-column: span 3; }
+}
+@media (max-width: 560px) {
+  .stats.fun { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats.fun .stat { grid-column: auto; }
+  .stats.fun .stat:first-child, .stats.fun .ring-stat { grid-column: span 2; }
+}
 .pop { opacity: 0; transform: translateY(10px) scale(.97); }
 .animated .pop { animation: popIn .55s var(--ease) forwards; animation-delay: calc(var(--d, 0) * 70ms); }
 @keyframes popIn { to { opacity: 1; transform: none; } }
@@ -544,14 +556,25 @@ audio { width: 100%; margin: 8px 0; }
 .lesson-ctx .when-open { display: none; } .lesson-ctx[open] .when-open { display: inline; } .lesson-ctx[open] .when-closed { display: none; }
 .lesson-ctx[open] > summary.ctx-toggle { border-color: var(--accent); margin-bottom: 10px; }
 
-/* 메뉴 첫 화면 버튼 (오른쪽 위 고정) */
-.menu-home { position: fixed; top: 16px; right: 24px; z-index: 40; display: inline-flex; align-items: center; gap: 8px;
+/* 메뉴 첫 화면 버튼 — 본문 오른쪽 위. 화면에 붙박지 않고 글과 함께 올라가서, 내려 읽을 때 본문을 가리지 않는다 */
+.menu-home-row { position: relative; max-width: 1320px; height: 0; }
+.menu-home { position: absolute; top: 24px; right: 36px; z-index: 5; display: inline-flex; align-items: center; gap: 8px;
   min-height: 44px; padding: 8px 18px 8px 14px; border-radius: 999px; background: var(--panel); color: var(--accent);
-  border: 1px solid var(--line-strong); box-shadow: var(--shadow); font-weight: 600; text-decoration: none; }
+  border: 1px solid var(--line-strong); box-shadow: var(--shadow); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .menu-home svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .menu-home:hover { transform: translateY(-1px); }
 .menu-home.hidden { display: none; }
-@media (max-width: 760px) { .menu-home { top: auto; bottom: 16px; right: 16px; } }
+/* 이 단추가 보이는 화면은 제목 줄 오른쪽을 비워 둔다 (제목 줄의 단추와 겹치지 않게) */
+body.has-menu-home .main > .page-head { padding-right: 190px; }
+@media (max-width: 760px) {
+  .menu-home-row { height: auto; display: flex; justify-content: flex-end; padding: 12px 16px 0; }
+  .menu-home { position: static; }
+  body.has-menu-home .main > .page-head { padding-right: 0; }
+  body.has-menu-home .main { padding-top: 12px; }
+}
+/* 목록 머리 오른쪽에 나란히 놓는 거르기 칸 (크기를 맞춘다) */
+.filter-pair { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter-pair select { width: auto; min-width: 150px; }
 .seg-pick { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 
 /* 명단 붙여넣기 미리 보기 */

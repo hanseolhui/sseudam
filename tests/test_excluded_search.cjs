@@ -24,5 +24,5 @@ test('preview highlights literal repeated matches, handles empty and title-only 
  assert.equal((ctx.excludedHighlighted('A+B a+b','a+b').match(/<mark /g)||[]).length,2);
  assert.equal((ctx.excludedHighlighted('협력 협력','협력'.normalize('NFD')).match(/<mark /g)||[]).length,2);
  assert.equal(ctx.excludedHighlighted('<b>',''),'&lt;b&gt;');assert.equal(ctx.excludedSnippet('text',''),'');
- assert.ok(ctx.excludedSnippet('text','other').includes('제목에서 일치'));assert.ok(ctx.excludedSnippet('','query').includes('전사문 없음'));
+ assert.ok(ctx.excludedSnippet('text','other').includes('제목에서 일치'));assert.ok(ctx.excludedSnippet('','query').includes('받아쓴 글 없음'));
 });

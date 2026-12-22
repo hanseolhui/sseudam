@@ -120,7 +120,7 @@ def dashboard(h, q, body):
               (SELECT COUNT(DISTINCT d.student_id) FROM drafts d JOIN students s ON s.id=d.student_id WHERE s.class_id=c.id) AS drafted,
               (SELECT COUNT(DISTINCT d.student_id) FROM drafts d JOIN students s ON s.id=d.student_id WHERE s.class_id=c.id AND d.status='확정') AS finalized,
               (SELECT COUNT(*) FROM recordings r WHERE r.class_id=c.id) AS recordings
-            FROM classes c WHERE c.id IN (%s) ORDER BY c.year DESC, c.semester DESC, c.grade, c.class_no""" % cf)
+            FROM classes c WHERE c.id IN (%s) ORDER BY c.year DESC, c.semester DESC, (c.grade IS NULL), c.grade, c.class_no, c.subject""" % cf)
         for c in classes:
             c["label"] = db.class_label(c)
         today = datetime.date.today()
@@ -262,7 +262,7 @@ def classes_list(h, q, body):
     conn = db.connect()
     cs = db.rows(conn, """SELECT c.*, (SELECT COUNT(*) FROM students s WHERE s.class_id=c.id) AS students,
                           (SELECT COUNT(*) FROM notes n JOIN students s ON s.id=n.student_id WHERE s.class_id=c.id) AS notes
-                          FROM classes c ORDER BY c.year DESC, c.semester DESC, c.grade, c.class_no, c.subject""")
+                          FROM classes c ORDER BY c.year DESC, c.semester DESC, (c.grade IS NULL), c.grade, c.class_no, c.subject""")
     conn.close()
     for c in cs:
         c["label"] = db.class_label(c)
@@ -692,7 +692,7 @@ def recordings_upload(h, q, b):
 def recordings_paste(h, q, b):
     text = (b.get("transcript") or "").strip()
     if not text:
-        raise ApiError("전사문을 붙여넣으세요.")
+        raise ApiError("붙여넣은 글이 없어요.")
     conn = db.connect()
     rid = conn.execute("INSERT INTO recordings(class_id, kind, title, recorded_at, transcript, status, original_name) "
                        "VALUES (?,?,?,?,?,?,?)",
@@ -966,7 +966,7 @@ def ai_run(h, q, b):
     if op == "transcribe" and not b.get("manual") and pipeline.use_whisper(settings):
         if not whisper.available():
             raise ApiError("NEED_WHISPER_MODEL")
-        jid = pipeline.enqueue(op, params, "내 맥에서 받아쓰기 %s" % b.get("label", ""))
+        jid = pipeline.enqueue(op, params, "이 컴퓨터에서 받아쓰기 %s" % b.get("label", ""))
         return {"ok": True, "job_id": jid}
     if b.get("manual"):
         p = pipeline.build_prompt(op, params)
@@ -984,7 +984,7 @@ def ai_run(h, q, b):
         eng = pipeline.seg_engine(settings)
         pipeline.build_prompt(op, params)  # 전사문 확인
         jid = pipeline.enqueue("segment_local", dict(params, engine=eng),
-                               "%s 학생별 분리 %s" % ("기기 안 AI" if eng == "apple" else "내 맥 AI", b.get("label", "")))
+                               "%s 학생별로 나누기 %s" % ("기기 안 AI" if eng == "apple" else "이 컴퓨터 AI", b.get("label", "")))
         return {"ok": True, "job_id": jid}
     if op == "segment" and pipeline.seg_engine(settings) == "rules":
         pipeline.rule_segment(params["recording_id"])
@@ -1003,7 +1003,7 @@ def ai_run(h, q, b):
         params = reviewed
     else:
         pipeline.build_prompt(op, params)
-    labels = {"transcribe": "전사", "segment": "학생별 분리", "draft": "세특 초안", "shorten": "초안 줄이기"}
+    labels = {"transcribe": "받아쓰기", "segment": "학생별로 나누기", "draft": "세특 초안", "shorten": "초안 줄이기"}
     jid = pipeline.enqueue(op, params, "%s %s" % (labels.get(op, op), b.get("label", "")))
     return {"ok": True, "job_id": jid}
 
