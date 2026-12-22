@@ -192,5 +192,22 @@ class TableTextTests(unittest.TestCase):
         self.assertEqual(sheets.to_tsv(["a", "b"], [["- 발표", "-3"]]), "a\tb\n - 발표\t-3")
 
 
+class WorkFolderTests(unittest.TestCase):
+    def test_leftover_copies_are_cleared_only_by_the_real_app(self):
+        import os, tempfile, whisper
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as models:
+            left = os.path.join(models, "_work", "123-456")
+            os.makedirs(left)
+            with patch.object(whisper, "MODEL_DIR", models):
+                with patch.dict(os.environ, {"SETEUK_DATA": models}):
+                    whisper.clear_work()                 # 시험용으로 띄운 서버는 같이 쓰는 모델 폴더를 건드리지 않는다
+                    self.assertTrue(os.path.isdir(left))
+                env = {k: v for k, v in os.environ.items() if k != "SETEUK_DATA"}
+                with patch.dict(os.environ, env, clear=True):
+                    whisper.clear_work()
+                    self.assertFalse(os.path.exists(os.path.join(models, "_work")))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -241,7 +241,11 @@ def _initial_prompt(students, kind):
 
 
 def clear_work():
-    """윈도우에서 받아쓰는 도중 프로그램이 꺼지면 모델 폴더의 _work 에 녹음 사본이 남는다. 켤 때 치운다."""
+    """윈도우에서 받아쓰는 도중 프로그램이 꺼지면 모델 폴더의 _work 에 녹음 사본이 남는다. 켤 때 치운다.
+    모델 폴더는 시험용 자료 폴더(SETEUK_DATA)로 띄운 서버도 같이 쓰므로, 그런 서버는 손대지 않는다
+    (같은 컴퓨터에서 진짜 쓰담이 받아쓰는 중일 수 있다)."""
+    if os.environ.get("SETEUK_DATA"):
+        return
     shutil.rmtree(os.path.join(MODEL_DIR, "_work"), ignore_errors=True)
 
 
