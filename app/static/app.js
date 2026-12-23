@@ -55,7 +55,7 @@ function renderTermSwitch() {
   const b = $('#term-banner');
   if (isCurrentTerm()) b.classList.add('hidden');
   else {
-    b.innerHTML = `<span>📚 <b>${termLabel(state.term)}</b> 기록을 보고 있어요. 대시보드·학급·초안이 이 학기 것만 보여요.</span> <button class="sm" id="tb-back">이번 학기(${termLabel(cur)})로 돌아가기</button>`;
+    b.innerHTML = `<span><b>${termLabel(state.term)}</b> 기록을 보고 있어요. 대시보드·학급·초안이 이 학기 것만 보여요.</span> <button class="sm" id="tb-back">이번 학기(${termLabel(cur)})로 돌아가기</button>`;
     b.classList.remove('hidden');
     $('#tb-back').onclick = () => setTerm(cur);
   }
@@ -68,11 +68,26 @@ $('#term-select').addEventListener('change', e => {
 });
 
 const CATEGORIES = ['발표', '토론', '탐구', '과제', '수업태도', '협업', '질문', '성장', '상담', '기타'];
-const STATUS_COLOR = { '보관됨': 'amber', '대기중': 'blue', '전사중': 'blue', '전사완료': 'blue', '분리중': 'blue',
-  '확인필요': 'amber', '완료': 'green', '오류': 'red', '일반메모': 'gray' };
+const STATUS_COLOR = { '보관됨': '', '대기중': '', '전사중': 'blue', '전사완료': '', '분리중': 'blue',
+  '확인필요': 'need', '완료': 'green', '오류': 'red', '일반메모': '' };
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+// 선 아이콘 한 벌 (옆 메뉴 아이콘과 같은 굵기 · 크기). 이모지 대신 쓴다
+const ICONS = {
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  alert: '<path d="M12 4.5 21 19.5H3z"/><path d="M12 10.5v4M12 17v.5"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V20.5"/>',
+  'arrow-left': '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  class: '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="8" r="2.4"/><path d="M15.8 13.3c2.4-.3 4.3 1.2 4.7 4.2"/>',
+  student: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/>',
+  note: '<path d="M7 3.5h7l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h4"/>',
+};
+/** label 을 주면 읽기 프로그램이 그 말로 읽고, 없으면 장식으로 보고 건너뛴다 */
+function ic(name, label) {
+  return `<svg class="ic" viewBox="0 0 24 24" focusable="false" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${ICONS[name] || ''}</svg>`;
 }
 function neisBytes(t) {
   let n = 0;
@@ -244,7 +259,7 @@ function classOptions(selected, allowEmpty) {
 // 맥이 아닌 컴퓨터(윈도우)에서는 Finder · ⌘ 같은 맥 말을 쓰지 않는다
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 // 저장되는 상태 값은 그대로 두고, 화면에 보이는 말만 흔한 말로 바꿔 보여 준다
-const STATUS_LABEL = { '대기중': '기다리는 중', '전사중': '받아쓰는 중', '전사완료': '받아쓰기 끝', '분리중': '나누는 중', '확인필요': '확인 필요', '일반메모': '📝 일반 메모' };
+const STATUS_LABEL = { '대기중': '기다리는 중', '전사중': '받아쓰는 중', '전사완료': '받아쓰기 끝', '분리중': '나누는 중', '확인필요': '확인 필요', '일반메모': '일반 메모' };
 function statusLabel(status) { return STATUS_LABEL[status] || status || ''; }
 function badge(status) { return `<span class="badge ${STATUS_COLOR[status] || ''}">${esc(statusLabel(status))}</span>`; }
 /** 폴더 경로를 사람이 읽는 말로: iCloud Drive › 쓰담 녹음, ~/Downloads … (복사용 원문은 title 에) */
@@ -254,7 +269,7 @@ function prettyPath(p) {
   t = t.replace(/^\/Users\/[^/]+\//, '~/').replace(/^[A-Za-z]:\\Users\\[^\\]+\\/, '내 폴더 › ');
   return t.replace(/ › $/, '').replace(/[\/\\]+$/, '');
 }
-function kindBadge(kind) { return `<span class="badge ${kind === '상담' ? 'violet' : 'blue'}">${esc(kind || '수업')}</span>`; }
+function kindBadge(kind) { return `<span class="badge">${esc(kind || '수업')}</span>`; }
 
 // ───────────────────────── AI 실행 (API / 수동) ─────────────────────────
 
@@ -348,7 +363,7 @@ function showAIReview(cards, submit, message, updated = false) {
 }
 
 function showManual(op, params, res, onDone) {
-  const titles = { transcribe: '받아쓰기 — ChatGPT·Gemini로', segment: '학생별 나누기 — ChatGPT·Gemini로', draft: '📋 세특 초안 — ChatGPT·Gemini로 쓰기', shorten: '초안 줄이기 — ChatGPT·Gemini로' };
+  const titles = { transcribe: '받아쓰기 — ChatGPT·Gemini로', segment: '학생별 나누기 — ChatGPT·Gemini로', draft: '세특 초안 — ChatGPT·Gemini로 쓰기', shorten: '초안 줄이기 — ChatGPT·Gemini로' };
   const audioStep = op === 'transcribe'
     ? `<li><b>녹음 파일도 함께 첨부</b>하세요. <button class="sm" id="m-reveal">녹음 파일 위치 열기</button> (${IS_MAC ? 'Finder' : '파일 탐색기'}에서 파일을 Gemini 창으로 끌어다 놓기)</li>` : '';
   modal(`
@@ -358,10 +373,10 @@ function showManual(op, params, res, onDone) {
       ${audioStep}
       <li>AI의 답변 전체를 복사해서 아래 <b>결과 붙여넣기</b> 칸에 넣고 <b>적용</b></li>
     </ol></div>
-    <div class="section-title" style="margin-top:14px"><h3>프롬프트</h3><button class="primary sm" id="m-copy">프롬프트 복사</button></div>
+    <div class="section-title" style="margin-top:16px"><h3>프롬프트</h3><button class="primary sm" id="m-copy">프롬프트 복사</button></div>
     <p class="small muted">외부 서비스에 붙여넣기 전에 이름·연락처처럼 개인을 알아볼 수 있는 정보를 지워 주세요. 원래 기록은 바뀌지 않아요.</p>
     <textarea class="prompt-box" id="m-prompt" aria-label="복사할 요청문">${esc(res.prompt)}</textarea>
-    <h3 style="margin-top:14px">결과 붙여넣기</h3>
+    <h3 style="margin-top:16px">결과 붙여넣기</h3>
     <textarea id="m-result" rows="9" aria-label="AI 답변 붙여넣기" placeholder="AI 답변을 여기에 붙여넣으세요"></textarea>
     <p id="m-result-count" class="counter"></p>
     ${op === 'draft' || op === 'shorten' ? '<p class="small muted">초안은 새 버전으로 저장돼요. 이전 버전은 학생 화면에서 다시 불러올 수 있어요.</p>' : ''}
@@ -409,7 +424,7 @@ async function pollJobsOnce() {
       fab.className = 'jobs-fab';
     } else if (d.jobs.length) {
       const failed = d.jobs.filter(j => j.status === '실패' && isRecent(j.finished_at)).length;
-      fab.innerHTML = failed ? `⚠︎ 실패한 작업 ${failed}개` : 'AI 작업 기록';
+      fab.innerHTML = failed ? `${ic('alert')} 실패한 작업 ${failed}개` : 'AI 작업 기록';
       fab.className = 'jobs-fab idle';
     } else { fab.className = 'jobs-fab hidden'; $('#jobs-panel').classList.add('hidden'); }
     renderJobsPanel(d.jobs);
@@ -430,7 +445,7 @@ function renderJobsPanel(jobs) {
   const p = $('#jobs-panel');
   p.innerHTML = `<div class="section-title"><h3>AI 작업</h3><span>
       <button class="sm" id="jp-cancel">대기 작업 취소</button> <button class="sm" id="jp-clear">기록 지우기</button>
-      <button class="sm ghost" id="jp-close" aria-label="닫기">✕</button></span></div>` +
+      <button class="sm ghost" id="jp-close" aria-label="닫기">${ic('x')}</button></span></div>` +
     (jobs.length ? jobs.map(j => `<div class="job"><div><span class="badge ${{ '완료': 'green', '실패': 'red', '진행중': 'blue' }[j.status] || ''}">${esc(j.status)}</span> ${esc(j.label)}</div>
       ${j.message ? `<div class="msg">${esc(j.message)}</div>` : ''}<div class="msg">${esc(fmtDate(j.created_at))}</div></div>`).join('')
       : '<p class="muted">작업이 없습니다.</p>');
@@ -599,8 +614,8 @@ async function viewDashboard() {
     view.innerHTML = `<div class="empty card">${MASCOT}
       <h2>${termLabel(state.term)} 학급이 아직 없어요</h2>
       <p>${prev.length ? `지난 학기(${termLabel(prevTerm(state.term))}) 학급 ${prev.length}개의 명단을 그대로 가져올 수 있어요. 관찰기록은 옮기지 않아요.` : '학급을 만들고 명단을 붙여넣으면 시작할 수 있어요.'}</p>
-      <div class="actions" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px">
-        ${prev.length ? '<button class="primary" id="dash-prep">✨ 새 학기 준비하기</button>' : ''}
+      <div class="actions" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px">
+        ${prev.length ? '<button class="primary" id="dash-prep">새 학기 준비하기</button>' : ''}
         <a class="btn" href="#/classes">학급 만들기</a><a class="btn" href="#/archive">지난 학기 보기</a></div></div>`;
     if ($('#dash-prep')) $('#dash-prep').onclick = () => newTermModal({ from: prevTerm(state.term), to: state.term });
     return;
@@ -618,49 +633,44 @@ async function viewDashboard() {
     return;
   }
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  const num = n => (+n || 0).toLocaleString();
   view.innerHTML = `
-    <div class="page-head"><div><h1>${teacherHello()}</h1><div class="muted">${new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })} · ${termLabel(state.term)}</div></div>
+    <div class="page-head"><div><h1>${homeTitle()}</h1><div class="muted">${homeSub()}</div></div>
       <div class="actions"><button id="dash-xlsx">전체 엑셀로 저장</button><a class="btn primary" href="#/recordings">+ 녹음 올리기</a></div></div>
     <div id="wh-banner"></div>
-    <div class="stats fun">
-      <div class="stat pop" style="--d:0">
-        <div class="label">👩‍🎓 학생</div><div class="value" data-count="${t.students}">0</div>
-        <div class="sub">${t.classes}개 학급</div>${peopleDots(t.students, t.with_notes)}</div>
-      <div class="stat pop" style="--d:1">
-        <div class="label">🎙 녹음·기록</div><div class="value" data-count="${t.recordings}">0</div>
-        <div class="sub">${t.pending_review ? `<a href="#/recordings">확인 필요 ${t.pending_review}건</a>` : '모두 처리됨 ✓'}</div>${sparkline(d.weeks.map(w => w['수업'] + w['상담']))}</div>
-      <div class="stat pop" style="--d:2">
-        <div class="label">📝 관찰기록</div><div class="value" data-count="${t.notes}">0</div>
-        <div class="sub">학생당 평균 ${t.students ? (t.notes / t.students).toFixed(1) : 0}건</div>${miniBar(t.students ? t.notes / t.students : 0, 10, 'var(--mint)')}</div>
-      <div class="stat pop ring-stat" style="--d:3">
-        ${donut(pct(t.with_notes, t.students), 'url(#gradBrand)', '기록 있는 학생', `${t.with_notes}/${t.students}명`)}</div>
-      <div class="stat pop ring-stat" style="--d:4">
-        ${donut(pct(t.drafted, t.students), 'var(--mint)', '세특 초안', `확정 ${t.finalized}명`)}</div>
+    <div class="stats stats-home">
+      <div class="stat"><div class="label">학생</div><div class="value">${num(t.students)}</div><div class="sub">${t.classes}개 학급</div></div>
+      <div class="stat"><div class="label">녹음·기록</div><div class="value">${num(t.recordings)}</div>
+        <div class="sub">${t.pending_review ? `<a class="need-dot" href="#/recordings">확인 필요 ${t.pending_review}건</a>` : '모두 처리됨'}</div></div>
+      <div class="stat"><div class="label">관찰기록</div><div class="value">${num(t.notes)}</div><div class="sub">학생당 평균 ${t.students ? (t.notes / t.students).toFixed(1) : 0}건</div></div>
+      <div class="stat"><div class="label">기록 있는 학생</div><div class="value">${pct(t.with_notes, t.students)}<small>%</small></div><div class="sub">${t.with_notes}/${t.students}명</div></div>
+      <div class="stat"><div class="label">세특 초안</div><div class="value">${pct(t.drafted, t.students)}<small>%</small></div><div class="sub">확정 ${t.finalized}명</div></div>
     </div>
     <div class="grid grid-2 dashboard-grid">
       <div class="card">
-        <div class="section-title"><h2>학급별 진행</h2><div class="legend"><span><i style="background:var(--grad)"></i>기록 있음</span><span><i style="background:var(--mint)"></i>초안 작성</span></div></div>
-        <div class="class-progress">${d.classes.map((c, i) => {
+        <div class="section-title"><h2>학급별 진행</h2><div class="legend"><span><i style="background:var(--accent-fill)"></i>기록 있음</span><span><i style="background:var(--mint)"></i>초안 작성</span></div></div>
+        <div class="class-progress">${d.classes.map(c => {
           const a = pct(c.with_notes, c.students), b = pct(c.drafted, c.students);
-          return `<a class="cp-row" href="#/drafts/${c.id}" style="--d:${i}">
-            <div class="cp-head"><b>${esc(c.label)}</b><span class="small muted">학생 ${c.students} · 기록 ${c.notes} · 녹음 ${c.recordings}</span>${a === 100 && c.students ? '<span class="cp-party" title="모든 학생 기록 완료!">🎉</span>' : ''}</div>
-            <div class="gbar"><i style="--w:${a}%"></i><em>${a}%</em></div>
-            <div class="gbar mint"><i style="--w:${b}%"></i><em>${b}%</em></div></a>`;
+          return `<a class="cp-row" href="#/drafts/${c.id}">
+            <div class="cp-head"><b>${esc(c.label)}</b><span class="small muted">학생 ${c.students} · 기록 ${c.notes} · 녹음 ${c.recordings}</span>${a === 100 && c.students ? `<span class="cp-done">${ic('check')}모든 학생 기록함</span>` : ''}</div>
+            <div class="gbar" title="기록 있는 학생 ${a}%"><span class="gtrack"><i style="width:${a}%"></i></span><em>${a}%</em></div>
+            <div class="gbar mint" title="초안 쓴 학생 ${b}%"><span class="gtrack"><i style="width:${b}%"></i></span><em>${b}%</em></div></a>`;
         }).join('')}</div>
       </div>
       <div class="card chart">
-        <div class="section-title"><h2>주간 관찰기록</h2>${weekCheer(d.weeks)}</div>
+        <div class="section-title"><h2>주간 관찰기록</h2>${weekNote(d.weeks)}</div>
         ${weeklyChart(d.weeks)}
-        <h3 style="margin-top:16px">기록 분류</h3>
-        ${areaBar(d.categories)}
+        <div class="legend"><span><i class="past"></i>수업</span><span><i class="talk"></i>상담</span><span><i class="now"></i>이번 주</span></div>
+        <h3 style="margin-top:20px">기록 분류</h3>
+        ${rankList(d.categories)}
       </div>
       <div class="card">
         <h2>기록이 부족한 학생</h2>
-        <p class="help" style="margin-top:-6px;margin-bottom:10px">다음 수업에서 관찰해 보면 좋은 학생들입니다.</p>
+        <p class="help" style="margin-top:-4px;margin-bottom:12px">다음 수업에서 살펴보면 좋은 학생</p>
         ${d.needy.length ? '' : '<p class="muted small">아직 학생이 없어요</p>'}
-        <div class="needy">${d.needy.map((s, i) => `<a class="needy-chip pop" style="--d:${i}" href="#/student/${s.id}" title="${esc(s.label)}${s.last_date ? ' · 최근 ' + esc(s.last_date) : ''}">
-          <span class="nc-face">${s.notes ? '🌿' : '🌱'}</span><span><b>${esc(s.name)}</b><small>${esc(s.label)} · ${s.number}번</small></span>
-          <span class="nc-count ${s.notes ? '' : 'zero'}">${s.notes}</span></a>`).join('')}</div>
+        <div class="needy">${d.needy.map(s => `<a class="needy-chip" href="#/student/${s.id}" title="${esc(s.label)}${s.last_date ? ' · 최근 ' + esc(s.last_date) : ''}">
+          <span><b>${esc(s.name)}</b><small>${esc(s.label)} · ${s.number}번</small></span>
+          <span class="nc-count">기록 ${s.notes}건</span></a>`).join('')}</div>
       </div>
       <div class="card recent-recordings">
         <div class="section-title"><h2 id="recent-recordings-title">최근 녹음</h2><a href="#/recordings" class="small">전체 보기</a></div>
@@ -674,111 +684,56 @@ async function viewDashboard() {
   bindRowLinks();
   $('#dash-xlsx').onclick = () => exportXlsx(null);
   whisperBanner($('#wh-banner'));
-  animateIn(view);
 }
 
-// ───────── 귀여운 차트 (SVG + CSS 애니메이션, 외부 라이브러리 없음) ─────────
-const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+// ───────── 홈의 그림 (SVG, 외부 라이브러리 없음) ─────────
 
-/** 숫자가 0부터 톡톡 올라가고, 막대·링이 차오르게 */
-function animateIn(root) {
-  $$('[data-count]', root).forEach(el => {
-    const to = +el.dataset.count || 0;
-    if (REDUCED || to === 0) { el.textContent = to.toLocaleString(); return; }
-    const t0 = performance.now(), dur = 900 + Math.min(600, to * 6);
-    const step = now => {
-      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
-      el.textContent = Math.round(to * e).toLocaleString();
-      if (k < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  });
-  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('animated')));
+/** 홈 제목: 오늘 날짜. 아래 줄에는 보고 있는 학기와 선생님 이름 */
+function homeTitle() {
+  return new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
 }
-
-const SVG_DEFS = `<defs><linearGradient id="gradBrand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2E3A8C"/><stop offset="1" stop-color="#4B58B5"/></linearGradient>
-  <linearGradient id="gradCol" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#2E3A8C"/><stop offset="1" stop-color="#4B58B5"/></linearGradient></defs>`;
-
-/** 도넛 링: 가운데 % 가 함께 올라감 */
-function donut(p, color, label, sub) {
-  const r = 30, c = 2 * Math.PI * r;
-  const face = p >= 100 ? '🎉' : p >= 60 ? '😊' : p >= 30 ? '🙂' : '🌱';
-  return `<div class="donut"><svg viewBox="0 0 80 80" aria-hidden="true">${SVG_DEFS}
-      <circle cx="40" cy="40" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/>
-      <circle class="ring" cx="40" cy="40" r="${r}" fill="none" stroke="${color}" stroke-width="9" stroke-linecap="round"
-        stroke-dasharray="${c}" style="--off:${c * (1 - p / 100)};--full:${c}" transform="rotate(-90 40 40)"/></svg>
-      <div class="donut-in"><b data-count="${p}">0</b><small>%</small></div></div>
-    <div class="donut-txt"><div class="label">${label} ${face}</div><div class="sub">${sub}</div></div>`;
-}
-
-/** 학생 수만큼 동그라미 (기록 있는 학생은 색칠) — 최대 30개 */
-function peopleDots(total, filled) {
-  const n = Math.min(total, 30);
-  if (!n) return '';
-  const on = Math.round(filled * n / Math.max(1, total));
-  return `<div class="dots" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i < on ? 'on' : ''}" style="--i:${i}"></i>`).join('')}</div>`;
-}
-
-/** 주간 합계 미니 선 그래프 */
-function sparkline(vals) {
-  if (!vals.length) return '';
-  const W = 120, H = 30, max = Math.max(1, ...vals);
-  const pts = vals.map((v, i) => [i * W / (vals.length - 1 || 1), H - 3 - (H - 6) * v / max]);
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  const last = pts[pts.length - 1];
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="spark-line" d="${d}" pathLength="1"/>
-    <circle class="spark-dot" cx="${last[0]}" cy="${last[1]}" r="3.2"/></svg>`;
-}
-
-function miniBar(v, max, color) {
-  return `<div class="minibar" aria-hidden="true"><i style="--w:${Math.min(100, v / max * 100)}%;background:${color}"></i></div>`;
-}
-
-/** 이번 주 응원 한마디 */
-function weekCheer(weeks) {
-  const n = weeks.length ? weeks[weeks.length - 1]['수업'] + weeks[weeks.length - 1]['상담'] : 0;
-  const prev = weeks.length > 1 ? weeks[weeks.length - 2]['수업'] + weeks[weeks.length - 2]['상담'] : 0;
-  const msg = n === 0 ? '이번 주 첫 기록을 담아 볼까요? 🌱' : n > prev ? `이번 주 ${n}개! 지난주보다 늘었어요 📈` : `이번 주 ${n}개 담았어요 ✨`;
-  return `<span class="cheer">${msg}</span>`;
-}
-
-/** 영역 분포: 알록달록 한 줄 막대 + 범례 */
-function areaBar(cats) {
-  if (!cats || !cats.length) return '<span class="muted small">아직 기록이 없습니다</span>';
-  const total = cats.reduce((a, c) => a + c.n, 0) || 1;
-  const colors = ['var(--accent-fill)', 'var(--violet)', 'var(--mint)', 'var(--butter)', 'var(--coral)', '#7CC4F5', '#C9A7F5'];
-  return `<div class="areabar">${cats.map((c, i) => `<i style="--w:${c.n / total * 100}%;background:${colors[i % colors.length]};--i:${i}" title="${esc(c.category)} ${c.n}건"></i>`).join('')}</div>
-    <div class="legend wrap">${cats.map((c, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${esc(c.category)} ${c.n}</span>`).join('')}</div>`;
-}
-
-function teacherHello() {
+function homeSub() {
   const n = (state.settings && state.settings.teacher_name) || '';
-  const h = new Date().getHours();
-  const hi = h < 11 ? '좋은 아침이에요' : h < 17 ? '안녕하세요' : '오늘도 수고 많으셨어요';
-  return n ? `${esc(n)} 선생님, ${hi}` : `${hi} 👋`;
+  return termLabel(state.term) + (n ? ` · ${esc(n)} 선생님` : '');
 }
 
+/** 이번 주 기록 수와 지난주와의 차이 */
+function weekNote(weeks) {
+  const sum = w => w ? w['수업'] + w['상담'] : 0;
+  const n = sum(weeks[weeks.length - 1]), diff = n - sum(weeks[weeks.length - 2]);
+  const cmp = weeks.length < 2 ? '' : !diff ? ' · 지난주와 같음' : ` · 지난주보다 ${Math.abs(diff)}건 ${diff > 0 ? '많음' : '적음'}`;
+  return `<span class="week-note">이번 주 ${n}건${cmp}</span>`;
+}
+
+/** 기록 분류: 많은 순서대로 가는 막대와 건수 */
+function rankList(cats) {
+  if (!cats || !cats.length) return '<span class="muted small">아직 기록이 없습니다</span>';
+  const rows = cats.slice().sort((a, b) => b.n - a.n), max = Math.max(1, rows[0].n);
+  return `<div class="rank">${rows.map(c => `<div class="rank-row"><span title="${esc(c.category)}">${esc(c.category)}</span><span class="gtrack"><i style="width:${c.n / max * 100}%"></i></span><b>${c.n}</b></div>`).join('')}</div>`;
+}
+
+/** 주간 관찰기록: 지난 주들은 남색, 이번 주만 버터색. 옅은 윗부분이 상담 */
 function weeklyChart(weeks) {
-  const W = 560, H = 200, pad = { l: 28, r: 8, t: 14, b: 24 };
+  const W = 560, H = 200, pad = { l: 28, r: 8, t: 16, b: 24 };
   const max = Math.max(4, ...weeks.map(w => w['수업'] + w['상담']));
   const step = Math.ceil(max / 4);
   const top = step * 4;
   const bw = (W - pad.l - pad.r) / weeks.length;
   const y = v => pad.t + (H - pad.t - pad.b) * (1 - v / top);
-  let s = `<svg class="weekly" viewBox="0 0 ${W} ${H}" role="img" aria-label="주간 관찰기록 수">${SVG_DEFS}`;
+  let s = `<svg class="weekly" viewBox="0 0 ${W} ${H}" role="img" aria-label="주간 관찰기록 수">`;
   for (let i = 0; i <= 4; i++) {
     const v = step * i;
-    s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1" stroke-dasharray="${i ? '3 4' : ''}"/>`;
-    s += `<text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/>`;
+    s += `<text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
   }
   weeks.forEach((w, i) => {
     const x = pad.l + i * bw + bw * 0.2, bwi = bw * 0.6;
     const a = w['수업'], b = w['상담'], tot = a + b;
     const cur = i === weeks.length - 1;
-    s += `<g class="col ${cur ? 'cur' : ''}" style="--i:${i};transform-origin:${x + bwi / 2}px ${y(0)}px">`;
-    if (a) s += `<rect x="${x}" y="${y(a)}" width="${bwi}" height="${y(0) - y(a)}" rx="${Math.min(8, bwi / 2)}" fill="url(#gradCol)"><title>${w.label} 주 수업 ${a}건</title></rect>`;
-    if (b) s += `<rect x="${x}" y="${y(tot)}" width="${bwi}" height="${y(a) - y(tot)}" rx="${Math.min(8, bwi / 2)}" fill="var(--coral)"><title>${w.label} 주 상담 ${b}건</title></rect>`;
-    if (!tot) s += `<circle cx="${x + bwi / 2}" cy="${y(0) - 4}" r="2.5" fill="var(--line-strong)"/>`;
+    s += `<g class="col ${cur ? 'cur' : ''}">`;
+    if (a) s += `<rect class="bar-week" x="${x}" y="${y(a)}" width="${bwi}" height="${y(0) - y(a)}" rx="2"><title>${w.label} 주 수업 ${a}건</title></rect>`;
+    if (b) s += `<rect class="bar-week talk" x="${x}" y="${y(tot)}" width="${bwi}" height="${Math.max(1, y(a) - y(tot) - (a ? 1 : 0))}" rx="2"><title>${w.label} 주 상담 ${b}건</title></rect>`;
+    if (!tot) s += `<rect x="${x}" y="${y(0) - 2}" width="${bwi}" height="2" fill="var(--line-strong)"/>`;
     if (tot && cur) s += `<text class="col-num" x="${x + bwi / 2}" y="${y(tot) - 6}" text-anchor="middle">${tot}</text>`;
     s += `</g>`;
     if (i % 2 === weeks.length % 2 || cur) s += `<text x="${x + bwi / 2}" y="${H - 6}" text-anchor="middle" class="${cur ? 'cur-label' : ''}">${cur ? '이번 주' : w.label}</text>`;
@@ -928,7 +883,7 @@ async function viewRecordings(classFilter) {
   view.innerHTML = `
     <div class="page-head"><div><h1>녹음함</h1><div class="muted">수업·상담 녹음을 모아 두고, 글자로 받아써서 학생별로 나눠요.</div></div>
       <div class="actions"><a class="btn" href="#/settings/import">가져오기 설정</a><button class="primary" id="btn-scan">아이폰 기록 지금 가져오기</button></div></div>
-    <div id="src-line" class="help" style="margin:-10px 0 14px"></div>
+    <div id="src-line" class="help" style="margin:-12px 0 16px"></div>
     <div id="wh-banner"></div>
     <div class="card">
       <div class="tabs"><button class="on" data-tab="audio">녹음 파일 올리기</button><button data-tab="paste">글로 붙여넣기</button></div>
@@ -941,11 +896,11 @@ async function viewRecordings(classFilter) {
       <div data-pane="audio">
         <div class="dropzone" id="drop" role="button" tabindex="0" aria-label="녹음 파일 고르기"><strong>여기에 녹음 파일을 끌어다 놓거나 클릭해서 선택</strong>m4a, mp3, wav 등 · 여러 개 가능 · 이미 받아쓴 글(.txt)도 가능</div>
         <input type="file" id="file" multiple accept="audio/*,.m4a,.txt" class="hidden">
-        <label class="check" style="margin-top:10px"><input type="checkbox" id="up-auto" ${isApi ? 'checked' : 'disabled'}> 올린 뒤 자동으로 받아쓰고 학생별로 나누기</label>
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="up-auto" ${isApi ? 'checked' : 'disabled'}> 올린 뒤 자동으로 받아쓰고 학생별로 나누기</label>
       </div>
       <div data-pane="paste" class="hidden">
         <textarea id="paste-text" rows="8" aria-label="붙여넣을 글" placeholder="클로바노트 같은 다른 앱에서 받아쓴 글이나, 직접 정리한 메모를 붙여넣으세요.&#10;예) 3번 김민수 오늘 발표에서 근거 자료를 3가지 제시하며 논리적으로 설명함. 5번 이서연은 모둠 토론에서..."></textarea>
-        <div class="row" style="margin-top:10px"><label class="check shrink"><input type="checkbox" id="paste-auto" ${isApi ? 'checked' : ''}> 저장한 뒤 바로 학생별로 나누기</label><span></span>
+        <div class="row" style="margin-top:12px"><label class="check shrink"><input type="checkbox" id="paste-auto" ${isApi ? 'checked' : ''}> 저장한 뒤 바로 학생별로 나누기</label><span></span>
           <button class="primary shrink" id="paste-save">저장</button></div>
       </div>
     </div>
@@ -959,9 +914,9 @@ async function viewRecordings(classFilter) {
         <thead><tr>${recordingInboxFilter === 'review' ? '<th><input type="checkbox" id="review-all" aria-label="현재 목록 전체 선택"></th>' : ''}<th>일시</th><th>유형</th><th>제목</th><th>학급</th><th>상태</th><th class="right">학생기록</th>${recordingInboxFilter === 'review' ? '<th>빠른 정리</th>' : ''}</tr></thead>
         <tbody>${recs.recordings.map(r => `<tr class="clickable" data-href="#/recording/${r.id}">
           ${recordingInboxFilter === 'review' ? `<td><input type="checkbox" class="review-check" value="${r.id}" aria-label="${esc(r.title)} 선택"></td>` : ''}<td class="nowrap small">${esc(fmtDate(r.recorded_at))}</td><td>${kindBadge(r.kind)}</td>
-          <td>${esc(r.title)}${r.has_audio ? ' <span class="muted small">🎙</span>' : ''}${r.error ? `<div class="small" style="color:${r.status === '확인필요' ? 'var(--muted)' : 'var(--red)'}">${esc(r.error.slice(0, 80))}</div>` : ''}</td>
+          <td>${esc(r.title)}${r.has_audio ? ' <span class="muted">' + ic('mic', '녹음 파일 있음') + '</span>' : ''}${r.error ? `<div class="small" style="color:${r.status === '확인필요' ? 'var(--muted)' : 'var(--red)'}">${esc(r.error.slice(0, 80))}</div>` : ''}</td>
           <td class="small">${esc(r.label)}</td><td>${badge(r.status)}</td>
-          <td class="num">${r.notes}${r.unmatched ? ` <span class="badge amber">못 찾은 이름 ${r.unmatched}</span>` : ''}</td>${recordingInboxFilter === 'review' ? `<td><button class="sm review-action" data-id="${r.id}" data-action="general">일반 메모로</button><button class="sm review-action" data-id="${r.id}" data-action="exclude">쓰담에서 제외</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`
+          <td class="num">${r.notes}${r.unmatched ? ` <span class="badge need">못 찾은 이름 ${r.unmatched}</span>` : ''}</td>${recordingInboxFilter === 'review' ? `<td><button class="sm review-action" data-id="${r.id}" data-action="general">일반 메모로</button><button class="sm review-action" data-id="${r.id}" data-action="exclude">쓰담에서 제외</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`
       : '<p class="muted">아직 보관된 녹음이 없습니다.</p>'}
       <p class="help">${settings.inbox_exists
         ? `<span title="${esc(settings.inbox_dir)}"><b>${esc(prettyPath(settings.inbox_dir))}</b></span> 폴더에 넣은 녹음도 20초마다 확인해서 가져와요.`
@@ -1078,7 +1033,7 @@ async function viewRecording(id) {
   const busy = ['대기중', '전사중', '분리중'].includes(r.status);
   const aiSeg = !!(state.settings && state.settings.active_seg && state.settings.active_seg !== 'rules');   // 이 컴퓨터 안의 AI 로 나눌 수 있는지
   view.innerHTML = `
-    <div class="page-head"><div><a href="#/recordings" class="back-btn" aria-label="녹음함으로 돌아가기"><span aria-hidden="true">←</span> 녹음함</a><h1>${esc(r.title || '녹음')}</h1>
+    <div class="page-head"><div><a href="#/recordings" class="back-btn" aria-label="녹음함으로 돌아가기">${ic('arrow-left')} 녹음함</a><h1>${esc(r.title || '녹음')}</h1>
       <div>${kindBadge(r.kind)} ${badge(r.status)} <span class="muted small">${esc(fmtDate(r.recorded_at))} · ${esc(r.original_name || '')}</span></div></div>
       <div class="actions">
         ${r.has_audio ? `<button id="b-reveal">${IS_MAC ? 'Finder에서 보기' : '폴더에서 보기'}</button>` : ''}
@@ -1092,7 +1047,7 @@ async function viewRecording(id) {
             <label class="field"><span>학급</span><select id="r-class">${classOptions(r.class_id, true)}</select></label>
             <label class="field shrink" style="min-width:110px"><span>유형</span><select id="r-kind"><option ${r.kind === '수업' ? 'selected' : ''}>수업</option><option ${r.kind === '상담' ? 'selected' : ''}>상담</option></select></label>
           </div>
-          <div class="row" style="margin-top:10px">
+          <div class="row" style="margin-top:12px">
             <label class="field"><span>제목</span><input id="r-title" value="${esc(r.title)}"></label>
             <label class="field"><span>일시</span><input type="datetime-local" id="r-date" value="${esc((r.recorded_at || '').replace(' ', 'T').slice(0, 16))}"></label>
             <button class="shrink" id="r-save">저장</button>
@@ -1115,8 +1070,8 @@ async function viewRecording(id) {
             <button id="b-rule" ${!r.transcript ? 'disabled' : ''} title="AI 없이, 이름이 나온 곳을 기준으로 나눠요">이름 기준으로 나누기</button>`
               : `<button class="primary" id="b-rule" ${busy || !r.transcript ? 'disabled' : ''} title="이름이 나온 곳을 기준으로 나눠요">${d.notes.length ? '이름 기준으로 다시 나누기' : '이름 기준으로 나누기'}</button>
             <button id="b-seg" ${busy || !r.transcript ? 'disabled' : ''} title="프롬프트를 복사해 ChatGPT·Gemini에서 나눈 결과를 붙여넣어요">ChatGPT·Gemini로 나누기</button>`}
-            ${r.status !== '일반메모' ? `<button id="b-general" class="ghost" title="회의·개인 메모처럼 학생 이야기가 아닌 녹음">📝 일반 메모로 표시</button>` : ''}</span></div>
-          ${r.status === '일반메모' ? `<div class="general-memo">📝 <b>일반 메모</b> — 학생 이야기가 아니라서 학생 기록에 넣지 않았어요. 녹음과 글은 그대로 남아 있어요.
+            ${r.status !== '일반메모' ? `<button id="b-general" class="ghost" title="회의·개인 메모처럼 학생 이야기가 아닌 녹음">일반 메모로 표시</button>` : ''}</span></div>
+          ${r.status === '일반메모' ? `<div class="general-memo"><b>일반 메모</b> — 학생 이야기가 아니라서 학생 기록에 넣지 않았어요. 녹음과 글은 그대로 남아 있어요.
               <div style="margin-top:8px"><button class="sm" id="b-ungeneral">학생 기록으로 다시 나누기</button></div></div>`
             : (!r.class_id ? '<div class="warn">학급을 지정해야 학생 명단과 대조할 수 있습니다. (받아쓴 글에 학급이 나오면 나눌 때 자동으로 정해져요)</div>' : '')}
           ${d.notes.length || r.status === '일반메모' ? '' : '<p class="muted">아직 학생별로 나눈 내용이 없어요.</p>'}
@@ -1124,7 +1079,7 @@ async function viewRecording(id) {
           ${Object.entries(byStudent).map(([sid, g]) => `<div class="student-group">
             <h3><a href="#/student/${sid}">${g.number}번 ${esc(g.name)}</a> <span class="badge">${g.items.length}건</span></h3>
             ${g.items.map(n => `<div class="note" data-note="${n.id}">
-              <div class="meta"><span class="badge blue">${esc(n.category || '기타')}</span>
+              <div class="meta"><span class="badge">${esc(n.category || '기타')}</span>
                 <span class="tools">${d.areas.length > 1 ? `<select class="n-area" aria-label="기록 영역" style="width:auto;padding:2px 6px;font-size:12px">${areaOptions(d.areas, n.area_eff)}</select>` : ''}<select class="n-move" aria-label="다른 학생으로 옮기기" style="width:auto;padding:2px 6px;font-size:12px">${studentOpts(n.student_id)}</select>
                 <button class="sm n-edit">수정</button><button class="sm danger n-del" aria-label="삭제 · 이 관찰기록을 휴지통으로">삭제</button></span></div>
               <div class="content">${esc(n.content)}</div>
@@ -1133,10 +1088,10 @@ async function viewRecording(id) {
         </div>
         ${d.unmatched.length ? `<div class="card">
           <h2>명단에서 못 찾은 이름 ${d.unmatched.length}건</h2>
-          <p class="help" style="margin-top:-6px">명단에 없는 이름으로 들렸어요. 어느 학생인지 골라 주거나 지워 주세요. 자주 다르게 들리는 이름은 학생 '별칭'에 넣어 두면 다음부터 알아서 그 학생에게 담겨요.</p>
+          <p class="help" style="margin-top:-8px">명단에 없는 이름으로 들렸어요. 어느 학생인지 골라 주거나 지워 주세요. 자주 다르게 들리는 이름은 학생 '별칭'에 넣어 두면 다음부터 알아서 그 학생에게 담겨요.</p>
           ${d.unmatched.map(u => `<div class="note" data-un="${u.id}">
-            <div class="meta"><span class="badge amber">들린 이름: ${esc(u.name_heard || '?')}</span>
-              <span class="tools"><select class="u-assign" aria-label="어느 학생인지 고르기" style="width:auto;padding:2px 6px;font-size:12px">${studentOpts(null)}<option value="new">➕ 새 학생으로 추가${u.name_heard ? ': ' + esc(u.name_heard) : ''}</option></select>
+            <div class="meta"><span class="badge need">들린 이름: ${esc(u.name_heard || '?')}</span>
+              <span class="tools"><select class="u-assign" aria-label="어느 학생인지 고르기" style="width:auto;padding:2px 6px;font-size:12px">${studentOpts(null)}<option value="new">+ 새 학생으로 추가${u.name_heard ? ': ' + esc(u.name_heard) : ''}</option></select>
               <button class="sm danger u-del">삭제</button></span></div>
             <div class="content">${esc(u.content)}</div>${u.evidence ? `<div class="evidence">${esc(u.evidence)}</div>` : ''}</div>`).join('')}
         </div>` : ''}
@@ -1180,7 +1135,7 @@ async function viewRecording(id) {
   if ($('#b-general')) $('#b-general').onclick = async () => {
     if (d.notes.length && !confirmBox(`이 녹음에서 나온 학생 기록 ${d.notes.length}개를 휴지통으로 옮기고 일반 메모로 표시할까요?\n(30일 안에 휴지통에서 되살릴 수 있어요)`)) return;
     const res = await api('/api/recordings/mark_general', { id: r.id, general: true });
-    toast(res.moved ? `📝 일반 메모로 표시했어요 · 학생 기록 ${res.moved}개는 휴지통으로` : '📝 일반 메모로 표시했어요'); reload();
+    toast(res.moved ? `일반 메모로 표시했어요 · 학생 기록 ${res.moved}개는 휴지통으로` : '일반 메모로 표시했어요'); reload();
   };
   if ($('#b-ungeneral')) $('#b-ungeneral').onclick = async () => {
     await api('/api/recordings/mark_general', { id: r.id, general: false });
@@ -1235,7 +1190,7 @@ function editNoteModal(n, onSaved, studentId, areas) {
       ${areas.length > 1 ? `<label class="field"><span>기재 영역</span><select id="e-area">${areaOptions(areas, cur)}</select></label>` : ''}
       <label class="field"><span>분류</span><select id="e-cat">${CATEGORIES.map(c => `<option ${c === n.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
     </div>
-    <label class="field" style="margin-top:10px"><span>내용</span><textarea id="e-content" rows="6">${esc(n.content)}</textarea></label>
+    <label class="field" style="margin-top:12px"><span>내용</span><textarea id="e-content" rows="6">${esc(n.content)}</textarea></label>
     <label class="check" style="margin-top:8px"><input type="checkbox" id="e-use" ${n.use_in_draft ? 'checked' : ''}> 초안 생성에 사용</label>
     <div class="modal-actions"><button id="e-cancel">취소</button><button class="primary" id="e-save">저장</button></div>`, box => {
     $('#e-content', box).focus();
@@ -1314,7 +1269,7 @@ async function viewClasses() {
   const others = state.classes.length - list.length;
   view.innerHTML = `
     <div class="page-head"><div><h1>학급·학생</h1><div class="muted">${termLabel(state.term)} · 수업하는 반, 담임 학급, 동아리를 관리해요. 과목이 다르면 같은 반도 따로 만드세요.</div></div>
-      <div class="actions"><button id="c-prep">✨ 새 학기 준비</button><a class="btn" href="#/archive">지난 학기</a></div></div>
+      <div class="actions"><button id="c-prep">새 학기 준비</button><a class="btn" href="#/archive">지난 학기</a></div></div>
     ${!list.length && prevList.length ? `<div class="card" style="border-color:var(--accent-fill)">
       <div class="section-title"><h2>지난 학기 명단을 가져올까요?</h2><button class="primary" id="c-prep2">명단 가져오기</button></div>
       <p class="muted small" style="margin:0">${termLabel(prevTerm(state.term))}의 학급 ${prevList.length}개(${prevList.slice(0, 4).map(c => esc(c.label)).join(', ')}${prevList.length > 4 ? ' …' : ''})를 ${termLabel(state.term)}로 복사해요. 학생 번호·이름·별칭만 옮기고 관찰기록은 옮기지 않아요.</p></div>` : ''}
@@ -1328,7 +1283,7 @@ async function viewClasses() {
     <div class="card">
       <div class="section-title"><h2>${termLabel(state.term)} 학급 ${list.length}개</h2>${others ? `<a class="small" href="#/archive">다른 학기 학급 ${others}개 보기 →</a>` : ''}</div>
       ${list.length ? `<div class="table-wrap"><table><thead><tr><th>학급</th><th>유형</th><th class="right">학생 수</th><th class="right">관찰기록</th><th></th></tr></thead><tbody>
-        ${list.map(c => `<tr class="clickable" data-href="#/class/${c.id}"><td><b>${esc(c.label)}</b></td><td><span class="badge ${{ '담임': 'violet', '동아리': 'green', '기타': 'amber', '유아반': 'amber', '학원·과외': 'violet', 'PT·필라테스': 'green' }[c.kind] || 'blue'}">${esc(c.kind || '교과')}</span></td>
+        ${list.map(c => `<tr class="clickable" data-href="#/class/${c.id}"><td><b>${esc(c.label)}</b></td><td><span class="badge">${esc(c.kind || '교과')}</span></td>
           <td class="num">${c.students}</td><td class="num">${c.notes || 0}</td><td class="right"><a href="#/drafts/${c.id}" class="small">초안 →</a></td></tr>`).join('')}
       </tbody></table></div>` : '<p class="muted">이 학기 학급이 아직 없어요. 위에서 만들거나 지난 학기 명단을 가져오세요.</p>'}
     </div>`;
@@ -1352,7 +1307,7 @@ async function viewClass(id) {
   const c = d.class;
   const club = c.kind === '동아리';
   view.innerHTML = `
-    <div class="page-head"><div><a href="#/classes" class="back-btn" aria-label="학급 목록으로 돌아가기"><span aria-hidden="true">←</span> 학급 목록</a><h1>${esc(c.label)}</h1><div class="muted">${esc(c.kind || '교과')} · ${c.year}년 ${c.semester}학기 · ${whoWord(c.kind)} ${d.students.length}명 · ${NAME_KIND[c.kind] && c.kind !== '동아리' && c.kind !== '기타' ? '쓰는 글' : '기재 영역'}: ${d.areas.map(a => esc(a.name)).join(', ')}</div></div>
+    <div class="page-head"><div><a href="#/classes" class="back-btn" aria-label="학급 목록으로 돌아가기">${ic('arrow-left')} 학급 목록</a><h1>${esc(c.label)}</h1><div class="muted">${esc(c.kind || '교과')} · ${c.year}년 ${c.semester}학기 · ${whoWord(c.kind)} ${d.students.length}명 · ${NAME_KIND[c.kind] && c.kind !== '동아리' && c.kind !== '기타' ? '쓰는 글' : '기재 영역'}: ${d.areas.map(a => esc(a.name)).join(', ')}</div></div>
       <div class="actions"><button id="c-copy" title="이 명단으로 다른 학기 학급 만들기">다음 학기로 명단 복사</button><a class="btn" href="#/recordings/${c.id}">이 학급 녹음</a><a class="btn" href="#/drafts/${c.id}">초안</a></div></div>
     <div class="split">
       <div class="card">
@@ -1367,7 +1322,7 @@ async function viewClass(id) {
       <div class="stack">
         <div class="card">
           <h2>명단 일괄 붙여넣기</h2>
-          <p class="help" style="margin-top:-6px"><b>이름만 한 줄에 한 명씩</b> 붙여넣어도 번호가 차례로 붙어요(이미 있는 이름은 건너뜀). NEIS·엑셀에서 <b>${club ? '학번, 이름' : '번호, 이름'}</b> 두 열을 복사해도 돼요 — 같은 번호가 있으면 이름을 바꿔요.</p>
+          <p class="help" style="margin-top:-8px"><b>이름만 한 줄에 한 명씩</b> 붙여넣어도 번호가 차례로 붙어요(이미 있는 이름은 건너뜀). NEIS·엑셀에서 <b>${club ? '학번, 이름' : '번호, 이름'}</b> 두 열을 복사해도 돼요 — 같은 번호가 있으면 이름을 바꿔요.</p>
           <textarea id="bulk" rows="10" aria-label="학생 명단 붙여넣기" placeholder="${club ? '20315	김민수&#10;10702	이서연' : '김민수&#10;이서연&#10;박지훈'}"></textarea>
           <div id="bulk-plan" class="bulk-plan hidden"></div>
           <div class="row" style="margin-top:8px"><span id="bulk-preview" class="muted small"></span><button class="primary shrink" id="bulk-save">명단 저장</button></div>
@@ -1376,7 +1331,7 @@ async function viewClass(id) {
           <h2>학급 정보</h2>
           <div class="row">${classFormFields(c)}</div>
           <p class="help" id="c-kind-help"></p>
-          <div class="row" style="margin-top:10px"><span></span><button class="shrink" id="c-save">저장</button><button class="shrink danger" id="c-del">학급 지우기</button></div>
+          <div class="row" style="margin-top:12px"><span></span><button class="shrink" id="c-save">저장</button><button class="shrink danger" id="c-del">학급 지우기</button></div>
         </div>
       </div>
     </div>`;
@@ -1428,7 +1383,7 @@ function newTermModal(opt) {
     const src = termClasses(from);
     const targets = targetsFor(from);
     const to = opt.to && !sameTerm(opt.to, from) ? opt.to : nextTerm(from);
-    modal(`<h2>✨ 새 학기 준비</h2>
+    modal(`<h2>새 학기 준비</h2>
       <p class="muted" style="margin-top:0">학급 명단(번호·이름·별칭)을 다른 학기로 복사해요. <b>관찰기록과 초안은 옮기지 않아요.</b> 이미 같은 학급이 있으면 빠진 학생만 더해요.</p>
       <div class="row">
         <label class="field"><span>어느 학기에서</span><select id="nt-from">${terms.map(t => `<option value="${termKey(t)}" ${sameTerm(t, from) ? 'selected' : ''}>${termLabel(t)}</option>`).join('')}</select></label>
@@ -1443,7 +1398,7 @@ function newTermModal(opt) {
           <td>${named ? '' : `<input type="number" class="nt-no" min="1" value="${c.class_no ?? ''}" aria-label="반">`}</td>
           <td>${c.kind === '담임' ? '' : `<input class="nt-subj" value="${esc(c.subject || '')}" aria-label="과목 또는 이름">`}</td>
           <td class="num">${c.students}명</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">이 학기에는 학급이 없어요.</p>'}
-      <label class="check" style="margin-top:10px"><input type="checkbox" id="nt-memo"> 학생별 교사 메모도 함께 복사</label>
+      <label class="check" style="margin-top:12px"><input type="checkbox" id="nt-memo"> 학생별 교사 메모도 함께 복사</label>
       <p class="help">새 학년도로 넘어갈 때는 학년·반을 바꿔 주세요. 담임 학급은 학년도마다 학생이 달라지니 새 명단을 붙여넣는 편이 정확해요.</p>
       <div class="modal-actions"><button id="nt-x">닫기</button><button class="primary" id="nt-go" ${src.length ? '' : 'disabled'}>명단 복사하기</button></div>`, box => {
       $('#nt-x', box).onclick = closeModal;
@@ -1476,12 +1431,12 @@ async function viewArchive() {
   const past = terms.filter(t => !sameTerm(t, cur));
   view.innerHTML = `
     <div class="page-head"><div><h1>지난 학기</h1><div class="muted">예전 학기의 학급과 기록을 그대로 꺼내 볼 수 있어요. 학기를 고르면 대시보드·학급·초안이 그 학기로 바뀌어요.</div></div>
-      <div class="actions"><button id="ar-prep">✨ 새 학기 준비</button></div></div>
+      <div class="actions"><button id="ar-prep">새 학기 준비</button></div></div>
     ${past.length ? past.map(t => {
       const list = termClasses(t);
       const st = list.reduce((a, c) => a + (c.students || 0), 0), nt = list.reduce((a, c) => a + (c.notes || 0), 0);
       return `<div class="card term-card">
-        <div class="section-title"><h2>${termLabel(t)} ${sameTerm(t, state.term) ? '<span class="badge blue">보는 중</span>' : ''} ${t.year > cur.year || (t.year === cur.year && t.semester > cur.semester) ? '<span class="badge violet">다음 학기</span>' : ''}</h2>
+        <div class="section-title"><h2>${termLabel(t)} ${sameTerm(t, state.term) ? '<span class="badge blue">보는 중</span>' : ''} ${t.year > cur.year || (t.year === cur.year && t.semester > cur.semester) ? '<span class="badge">다음 학기</span>' : ''}</h2>
           <span class="muted small">학급 ${list.length} · 학생 ${st}명 · 관찰기록 ${nt}건 <button class="sm" data-term="${termKey(t)}">이 학기 보기</button></span></div>
         <div class="class-tiles">${list.map(c => `<a class="class-tile" href="#/class/${c.id}"><b>${esc(c.label)}</b><span class="small muted">${esc(c.kind || '교과')} · 학생 ${c.students}명 · 기록 ${c.notes || 0}건</span></a>`).join('')}</div>
       </div>`;
@@ -1494,13 +1449,12 @@ async function viewArchive() {
 
 async function viewTrash() {
   const d = await api('/api/trash');
-  const icon = { class: '🏫', student: '🧑‍🎓', recording: '🎙', note: '📝', draft: '📄' };
   view.innerHTML = `
     <div class="page-head"><div><h1>휴지통</h1><div class="muted">지운 학급·학생·녹음·관찰기록·초안은 ${d.keep_days}일 동안 여기 있어요. 그 뒤엔 자동으로 비워져요.</div></div>
       <div class="actions">${d.items.length ? '<button class="danger" id="tr-empty">휴지통 비우기</button>' : ''}</div></div>
     <div class="card">
       ${d.items.length ? d.items.map(t => `<div class="trash-item" data-tid="${t.id}">
-        <span class="badge ${{ class: 'violet', student: 'blue', recording: 'amber', note: 'green', draft: '' }[t.kind] || ''}"><span aria-hidden="true">${icon[t.kind] || ''}</span> ${esc(t.kind_name)}</span>
+        <span class="badge">${esc(t.kind_name)}</span>
         <div class="body"><div class="title">${esc(t.title)}</div><div class="small muted">${esc(t.detail)} · ${esc(fmtDate(t.deleted_at))}에 지움 · <span class="${t.days_left <= 3 ? 'bad-text' : ''}">${t.days_left}일 남음</span></div></div>
         <div class="actions"><button class="sm primary tr-restore">되살리기</button><button class="sm danger tr-del">영구 삭제</button></div></div>`).join('')
       : `<div class="empty">${MASCOT}<h2>휴지통이 비어 있어요</h2><p>실수로 지워도 걱정 마세요. ${d.keep_days}일 동안은 여기서 되살릴 수 있어요.</p></div>`}
@@ -1551,10 +1505,10 @@ function renderSearch(d) {
   const q = d.q, hits = [];
   const term = r => r.year ? `${r.year}-${r.semester}학기` : '';
   const groups = [
-    ['학급', d.classes, c => ({ href: '#/class/' + c.id, ico: '🏫', t: hl(c.label, q), s: `${term(c)} · 학생 ${c.students}명` })],
-    ['학생', d.students, x => ({ href: '#/student/' + x.id, ico: '🧑‍🎓', t: `${x.number ?? ''}${x.number != null ? '번 ' : ''}${hl(x.name, q)}`, s: `${esc(x.label)} · ${term(x)} · 기록 ${x.notes}건${x.aliases ? ' · 별칭 ' + hl(x.aliases, q) : ''}` })],
-    ['관찰기록', d.notes, n => ({ href: '#/student/' + n.student_id, ico: '📝', t: `${esc(n.name)} <span class="small muted">${esc(n.label)} · ${esc(n.date || '')}</span>`, s: hl(n.snippet, q) })],
-    ['녹음', d.recordings, r => ({ href: '#/recording/' + r.id, ico: '🎙', t: hl(r.title || '녹음', q), s: `${esc(fmtDate(r.recorded_at))} · ${esc(r.label)}${r.snippet ? ' · ' + hl(r.snippet, q) : ''}` })],
+    ['학급', d.classes, c => ({ href: '#/class/' + c.id, ico: ic('class'), t: hl(c.label, q), s: `${term(c)} · 학생 ${c.students}명` })],
+    ['학생', d.students, x => ({ href: '#/student/' + x.id, ico: ic('student'), t: `${x.number ?? ''}${x.number != null ? '번 ' : ''}${hl(x.name, q)}`, s: `${esc(x.label)} · ${term(x)} · 기록 ${x.notes}건${x.aliases ? ' · 별칭 ' + hl(x.aliases, q) : ''}` })],
+    ['관찰기록', d.notes, n => ({ href: '#/student/' + n.student_id, ico: ic('note'), t: `${esc(n.name)} <span class="small muted">${esc(n.label)} · ${esc(n.date || '')}</span>`, s: hl(n.snippet, q) })],
+    ['녹음', d.recordings, r => ({ href: '#/recording/' + r.id, ico: ic('mic'), t: hl(r.title || '녹음', q), s: `${esc(fmtDate(r.recorded_at))} · ${esc(r.label)}${r.snippet ? ' · ' + hl(r.snippet, q) : ''}` })],
   ];
   let h = '';
   groups.forEach(([name, list, fn]) => {
@@ -1609,9 +1563,9 @@ function editStudentModal(s, onSaved) {
   modal(`<h2>${s.id ? '학생 정보 수정' : '학생 추가'}</h2>
     <div class="row"><label class="field shrink" style="width:90px"><span>번호</span><input id="st-no" type="number" value="${s.number ?? ''}"></label>
       <label class="field"><span>이름</span><input id="st-name" value="${esc(s.name || '')}"></label></div>
-    <label class="field" style="margin-top:10px"><span>별칭 (쉼표로 구분)</span><input id="st-al" value="${esc(s.aliases || '')}" placeholder="예: 민수, 김민서, 민쑤"></label>
+    <label class="field" style="margin-top:12px"><span>별칭 (쉼표로 구분)</span><input id="st-al" value="${esc(s.aliases || '')}" placeholder="예: 민수, 김민서, 민쑤"></label>
     <p class="help">음성 인식이 이름을 다르게 적는 경우(예: '김민수'→'김민서')를 적어두면 자동 배정됩니다.</p>
-    <label class="field" style="margin-top:10px"><span>교사 메모 (세특 생성 시 참고)</span><textarea id="st-memo" rows="3" placeholder="예: 진로 희망 - 환경공학">${esc(s.memo || '')}</textarea></label>
+    <label class="field" style="margin-top:12px"><span>교사 메모 (세특 생성 시 참고)</span><textarea id="st-memo" rows="3" placeholder="예: 진로 희망 - 환경공학">${esc(s.memo || '')}</textarea></label>
     <div class="modal-actions">${s.id ? '<button class="danger" id="st-del" style="margin-right:auto">학생 지우기</button>' : ''}<button id="st-cancel">취소</button><button class="primary" id="st-save">저장</button></div>`, box => {
     $('#st-name', box).focus();
     $('#st-cancel', box).onclick = closeModal;
@@ -1649,7 +1603,7 @@ async function viewStudent(id, areaParam) {
   const notesInArea = d.notes.filter(n => n.area_eff === area.id);
   const sib = x => `#/student/${x.id}${multi ? '/' + area.id : ''}`;
   view.innerHTML = `
-    <div class="page-head"><div><a href="#/class/${c.id}" class="back-btn" aria-label="${esc(c.label)} 화면으로 돌아가기"><span aria-hidden="true">←</span> ${esc(c.label)}</a>
+    <div class="page-head"><div><a href="#/class/${c.id}" class="back-btn" aria-label="${esc(c.label)} 화면으로 돌아가기">${ic('arrow-left')} ${esc(c.label)}</a>
       <h1>${s.number ?? ''}${c.kind === '동아리' ? ' ' : '번 '}${esc(s.name)}</h1><div class="muted small">${s.aliases ? '별칭: ' + esc(s.aliases) + ' · ' : ''}${s.memo ? '메모: ' + esc(s.memo) : ''}</div></div>
       <div class="actions">
         ${prev ? `<a class="btn" href="${sib(prev)}">← ${esc(prev.name)}</a>` : ''}
@@ -1662,7 +1616,7 @@ async function viewStudent(id, areaParam) {
         ${notesInArea.length ? '' : `<p class="muted">이 영역의 기록이 없습니다. 녹음을 올리거나 직접 추가하세요.${multi ? ' 다른 영역 기록은 수정 → 기재 영역에서 옮길 수 있습니다.' : ''}</p>`}
         ${notesInArea.map(n => `<div class="note ${n.use_in_draft ? '' : 'off'}" data-note="${n.id}">
           <div class="meta">${esc(n.date || '')} ${kindBadge(n.kind)} <span class="badge">${esc(n.category || '기타')}</span>
-            ${n.recording_id ? `<a href="#/recording/${n.recording_id}" class="small">${n.has_audio ? '🎙 ' : ''}${esc(n.rec_title || '원본')}</a>` : '<span class="small">직접 입력</span>'}
+            ${n.recording_id ? `<a href="#/recording/${n.recording_id}" class="small">${n.has_audio ? ic('mic', '녹음 있음') + ' ' : ''}${esc(n.rec_title || '원본')}</a>` : '<span class="small">직접 입력</span>'}
             <span class="tools"><label class="check small" title="초안 생성에 사용"><input type="checkbox" class="n-use" ${n.use_in_draft ? 'checked' : ''}>초안에 사용</label>
             <button class="sm n-edit">수정</button><button class="sm danger n-del" aria-label="삭제 · 이 관찰기록을 휴지통으로">삭제</button></span></div>
           <div class="content">${esc(n.content)}</div>
@@ -1672,12 +1626,12 @@ async function viewStudent(id, areaParam) {
         <div class="card">
           <div class="section-title"><h2>${esc(area.full)}</h2><span id="d-state" class="badge" aria-live="polite"></span></div>
           <label class="field"><span>이번 초안에서 강조할 점 (선택)</span><input id="d-extra" placeholder="예: 탐구 보고서의 문제해결 과정, 진로(환경공학) 연계"></label>
-          <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="primary shrink${paidDraft ? '' : ' hidden'}" id="d-gen" ${notesInArea.length ? '' : 'disabled'}>✨ 플러스로 초안 만들기</button>
-            <button class="shrink hidden" id="d-deep" ${notesInArea.length ? '' : 'disabled'} title="쓰담 플러스: 더 깊게 쓰는 AI로 한 번 더">💜 정성 초안</button>
-            <button class="shrink" id="d-ext" ${notesInArea.length ? '' : 'disabled'} title="프롬프트를 복사해서 ChatGPT·Gemini 앱에서 쓰고, 답을 붙여넣어 저장">📋 ChatGPT·Gemini로 쓰기</button><span id="d-deep-left" class="small muted"></span></div>
+          <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="primary shrink${paidDraft ? '' : ' hidden'}" id="d-gen" ${notesInArea.length ? '' : 'disabled'}>플러스로 초안 만들기</button>
+            <button class="shrink hidden" id="d-deep" ${notesInArea.length ? '' : 'disabled'} title="쓰담 플러스: 더 깊게 쓰는 AI로 한 번 더">정성 초안</button>
+            <button class="shrink" id="d-ext" ${notesInArea.length ? '' : 'disabled'} title="프롬프트를 복사해서 ChatGPT·Gemini 앱에서 쓰고, 답을 붙여넣어 저장">ChatGPT·Gemini로 쓰기</button><span id="d-deep-left" class="small muted"></span></div>
           ${olderFinal ? '<p class="info-box">최신 초안을 검토하고 있어요. 기존 확정본은 버전 기록에 남아 있으며, 이 내용을 확정하기 전까지 내보내기에 사용돼요.</p>' : ''}
           <textarea id="d-text" aria-label="학생별 초안 편집" rows="12" style="margin-top:12px" placeholder="ChatGPT·Gemini에서 만든 세특 초안을 여기에 붙여넣으세요. 직접 작성·수정한 뒤 아래 저장 버튼을 누르세요.">${esc(current ? current.content : '')}</textarea>
-          <div class="row" style="margin-top:6px;align-items:center"><span class="counter shrink" id="d-count" style="white-space:nowrap"></span><span></span>
+          <div class="row" style="margin-top:8px;align-items:center"><span class="counter shrink" id="d-count" style="white-space:nowrap"></span><span></span>
             <span class="small muted" id="d-rate"></span>
             <button class="shrink sm" id="d-short" title="문장을 고치지 않고 통째로 덜어내 분량을 맞춰요. AI를 쓰지 않아요.">문장 덜어 줄이기</button><button class="shrink sm" id="d-copy">현재 초안 복사</button>
             ${approved ? '<button class="shrink sm" id="d-copy-final">확정본 복사</button>' : ''}</div>
@@ -1721,7 +1675,7 @@ async function viewStudent(id, areaParam) {
     const isApproved = !changed && sourceDraft?.status === '확정';
     const badge = $('#d-state');
     badge.textContent = changed ? '편집 중 · 미확정' : sourceDraft?.status || '작성 전';
-    badge.className = 'badge ' + (isApproved ? 'green' : changed ? 'amber' : 'blue');
+    badge.className = 'badge ' + (isApproved ? 'green' : changed ? 'amber' : '');
     $('#d-copy').textContent = changed ? '편집 중인 글 복사' : '현재 초안 복사';
     $('#d-copy').hidden = isApproved;
     $('#d-copy').disabled = !text.value.trim();
@@ -1812,8 +1766,8 @@ async function viewStudent(id, areaParam) {
   const renderRating = () => {
     if (!isCurrentEditor()) return;
     const draft = sourceDraft, box = $('#d-rate');
-    box.innerHTML = !draft?.ai_text ? '' : draft.rating_available === false ? '지금은 평가를 남길 수 없어요.' : draft.rated ? '평가를 남긴 초안이에요 ✓' :
-      '이 버전의 AI 초안 어땠나요? <button class="shrink sm ghost" data-rate="1" title="좋아요">👍</button><button class="shrink sm ghost" data-rate="0" title="아쉬워요">👎</button>';
+    box.innerHTML = !draft?.ai_text ? '' : draft.rating_available === false ? '지금은 평가를 남길 수 없어요.' : draft.rated ? '평가를 남긴 초안이에요' :
+      '이 버전의 AI 초안 어땠나요? <button class="shrink sm" data-rate="1">좋아요</button> <button class="shrink sm" data-rate="0">아쉬워요</button>';
     const send = async (up, reason = '') => {
       await api('/api/drafts/rate', { id: draft.id, up, reason });
       draft.rated = true;
@@ -1885,7 +1839,7 @@ async function viewDrafts(classId, areaParam) {
     ${areas.length > 1 ? `<div class="tabs">${areas.map(a => `<button class="${a.id === area.id ? 'on' : ''}" data-area="${a.id}">${esc(a.name)}</button>`).join('')}</div>` : ''}
     <div class="card">
       <div class="section-title"><h2>${esc(c.label)} · ${esc(area.full)} <span class="muted small">마감 완료 ${done}/${d.students.length}</span></h2></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:14px">
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:16px">
         <label class="small">마감 점검 <select id="draft-filter" style="width:auto">
           <option value="all">전체 ${d.students.length}명</option>
           <option value="missing">초안 없음 ${d.students.filter(x => draftState(x) === 'missing').length}명</option>
@@ -1899,18 +1853,18 @@ async function viewDrafts(classId, areaParam) {
       <!-- 버튼은 할 일별로 세 묶음: 만들기 · 외부 AI · 내보내기 -->
       <div class="act-groups">
         ${isApi ? `<div class="act-group"><span class="act-label">만들기</span>
-          <button class="primary" id="g-missing" ${missing ? '' : 'disabled'}>✨ 초안 없는 학생 (${missing})</button>
+          <button class="primary" id="g-missing" ${missing ? '' : 'disabled'}>초안 없는 학생 (${missing})</button>
           <button id="g-all" ${withNotes ? '' : 'disabled'}>기록 있는 학생 전체 (${withNotes})</button></div>` : ''}
         <div class="act-group"><span class="act-label">ChatGPT · Gemini</span>
-          <button class="${isApi ? '' : 'primary'}" id="g-prompt" ${withNotes ? '' : 'disabled'} title="ChatGPT·Gemini 앱에 붙여넣을 반 전체 프롬프트">📋 반 전체 프롬프트 복사 (${missing || withNotes}명)</button>
-          <button id="g-paste">📥 외부에서 만든 초안 붙여넣기</button></div>
+          <button class="${isApi ? '' : 'primary'}" id="g-prompt" ${withNotes ? '' : 'disabled'} title="ChatGPT·Gemini 앱에 붙여넣을 반 전체 프롬프트">반 전체 프롬프트 복사 (${missing || withNotes}명)</button>
+          <button id="g-paste">외부에서 만든 초안 붙여넣기</button></div>
         <div class="act-group"><span class="act-label">내보내기</span>
           <button id="x-copy">표 복사</button><button id="x-csv">CSV</button><button id="x-xlsx">엑셀</button>
           <button id="x-sheet">구글시트 반영</button></div>
       </div>
-      <p class="help">${isApi ? '<b>✨</b>는 플러스 클라우드 AI로 만들어요. 더 다듬고 싶으면 ' : ''}<b>📋 반 전체 프롬프트 복사</b> → ChatGPT·Gemini 앱에 붙여넣기 → 나온 답을 통째로 <b>📥 외부에서 만든 초안 붙여넣기</b>에 넣으면 학생마다 초안이 한꺼번에 들어가요.</p>
+      <p class="help">${isApi ? '<b>만들기</b> 묶음의 단추는 플러스 클라우드 AI로 써요. 더 다듬고 싶으면 ' : ''}<b>반 전체 프롬프트 복사</b> → ChatGPT·Gemini 앱에 붙여넣기 → 나온 답을 통째로 <b>외부에서 만든 초안 붙여넣기</b>에 넣으면 학생마다 초안이 한꺼번에 들어가요.</p>
       <details class="lesson-ctx" id="lesson-ctx" ${ctxPreview ? '' : 'open'}>
-        <summary class="ctx-toggle"><span class="ctx-title">📚 수업 정보</span>
+        <summary class="ctx-toggle"><span class="ctx-title">수업 정보</span>
           <span class="ctx-preview">${ctxPreview ? esc(ctxPreview.length > 70 ? ctxPreview.slice(0, 70) + '…' : ctxPreview) : '단원·기르는 역량·수업 철학을 적어 두면 초안이 수업에 맞게 나와요'}</span>
           <span class="ctx-chev"><span class="when-closed">펼치기 ▾</span><span class="when-open">접기 ▴</span></span></summary>
         <div class="ctx-grid">
@@ -1918,17 +1872,17 @@ async function viewDrafts(classId, areaParam) {
           <label class="field"><span>이 수업에서 기르는 역량</span><textarea id="ctx-comp" rows="2" placeholder="예: 협력적 의사소통, 자료 해석, 자기 주도적 탐구">${esc(d.context.competencies)}</textarea></label>
           <label class="field"><span>교사의 수업 철학</span><textarea id="ctx-phil" rows="2" placeholder="예: 잘하는 학생보다 끝까지 도전하는 학생을 기록하고 싶다">${esc(d.context.philosophy)}</textarea></label>
         </div>
-        <div class="row" style="justify-content:flex-end;gap:8px"><span class="muted small" id="ctx-saved"></span><button class="primary sm" id="ctx-save" style="width:auto;flex:none;padding:8px 22px">저장</button></div>
+        <div class="row" style="justify-content:flex-end;gap:8px"><span class="muted small" id="ctx-saved"></span><button class="primary sm" id="ctx-save" style="width:auto;flex:none;padding:8px 24px">저장</button></div>
       </details>
       <div class="table-wrap" style="margin-top:8px"><table>
         <thead><tr><th style="width:60px">${c.kind === '동아리' ? '학번' : '번호'}</th><th style="width:90px">이름</th><th class="right" style="width:60px">기록</th><th>초안</th><th class="right" style="width:110px" title="학생마다 초안 분량을 정할 수 있어요. 비우면 기본 ${limit.toLocaleString()}바이트">목표 바이트</th><th class="right" style="width:90px">바이트</th><th style="width:70px">상태</th></tr></thead>
         <tbody>${d.students.map(s => `<tr class="clickable" data-draft-state="${draftState(s)}" data-draft-over="${overLimit(s)}" data-draft-notes="${!!s.area_notes}" data-href="#/student/${s.id}${areas.length > 1 ? '/' + area.id : ''}">
           <td class="num">${s.number ?? ''}</td><td><b>${esc(s.name)}</b></td>
-          <td class="num">${s.area_notes ? s.area_notes : '<span class="badge red">0</span>'}</td>
+          <td class="num">${s.area_notes ? s.area_notes : '<span class="muted">0</span>'}</td>
           <td class="small">${s.draft ? esc(s.draft.length > 140 ? s.draft.slice(0, 140) + '…' : s.draft) : '<span class="muted">-</span>'}</td>
           <td class="right"><input class="target-in" type="number" min="100" max="6000" step="50" data-sid="${s.id}" value="${s.byte_target || ''}" placeholder="${limit}" aria-label="${esc(s.name)} 목표 바이트"></td>
           <td class="num ${s.draft_bytes > (s.byte_target || limit) ? 'counter over' : ''}">${s.draft_bytes ? s.draft_bytes.toLocaleString() : ''}</td>
-          <td>${s.draft_status ? `<span class="badge ${s.draft_status === '확정' ? 'green' : 'blue'}">${s.draft_status}</span>${s.has_newer_draft ? '<span class="badge amber">새 초안 검토</span>' : ''}` : ''}</td></tr>`).join('')}
+          <td>${s.draft_status ? `<span class="badge ${s.draft_status === '확정' ? 'green' : ''}">${s.draft_status}</span>${s.has_newer_draft ? '<span class="badge need">새 초안 검토</span>' : ''}` : ''}</td></tr>`).join('')}
         </tbody></table></div>
       <p class="help">한도 ${limit.toLocaleString()}바이트 (설정 → 선생님에서 영역별로 바꿀 수 있어요). 구글시트를 연결해 두면 자동으로 반영돼요.<br>표 복사·CSV·엑셀은 확정한 글만 내보낼 수 있어요. «검토용 전체»와 구글시트에는 확정한 글이 없으면 최신 초안이 들어가요.</p>
     </div>`;
@@ -1948,8 +1902,8 @@ async function viewDrafts(classId, areaParam) {
     const pv = [$('#ctx-topic').value, $('#ctx-comp').value, $('#ctx-phil').value].filter(x => x.trim()).join(' · ');
     $('.ctx-preview').textContent = pv ? (pv.length > 70 ? pv.slice(0, 70) + '…' : pv) : '단원·기르는 역량·수업 철학을 적어 두면 초안이 수업에 맞게 나와요';
     ['#ctx-topic', '#ctx-comp', '#ctx-phil'].forEach(q => clearDirty($(q)));
-    $('#ctx-saved').textContent = '저장했어요 ✓ 다음 초안부터 반영돼요';
-    toast('수업 정보를 저장했어요 ✓ 위 "📚 수업 정보"를 누르면 언제든 다시 열어요');
+    $('#ctx-saved').textContent = '저장했어요. 다음 초안부터 반영돼요';
+    toast('수업 정보를 저장했어요. 위 «수업 정보»를 누르면 언제든 다시 열어요');
     setTimeout(() => { $('#lesson-ctx').open = false; }, 900);
   };
   $$('.target-in').forEach(inp => {
@@ -2059,8 +2013,8 @@ async function viewSettings(section) {
   state.settings = s;
   view.innerHTML = `
     <div class="page-head"><div><h1>설정</h1><div class="muted">기록 원본은 이 컴퓨터의 <a href="#" id="open-data">data 폴더</a>에 저장돼요. 외부 AI·구글시트·클라우드 백업을 사용하면 해당 서비스에도 내용이 전송돼요.</div></div></div>
-    <details class="card" id="device-offline-guide" style="margin-bottom:18px">
-      <summary><b>지원 기기 · 인터넷 없이 쓰기</b><span class="small muted" style="display:block;margin-top:5px">기록은 이 컴퓨터에 저장돼요. 새 플러스 AI 초안·기기 간 연결·클라우드 업로드에는 인터넷이 필요해요.</span></summary>
+    <details class="card" id="device-offline-guide" style="margin-bottom:16px">
+      <summary><b>지원 기기 · 인터넷 없이 쓰기</b><span class="small muted" style="display:block;margin-top:4px">기록은 이 컴퓨터에 저장돼요. 새 플러스 AI 초안·기기 간 연결·클라우드 업로드에는 인터넷이 필요해요.</span></summary>
       <div class="small" style="margin-top:16px">
         <h3>내 기기에서 쓸 수 있나요?</h3>
         <p>컴퓨터는 <b>Windows 10·11 64비트(x64)</b>와 <b>macOS 12 이상</b>을 대상으로 해요. Windows ARM·32비트, Linux·Chromebook은 현재 정식 지원 대상이 아니에요. 학교의 설치·보안 정책에 따라 설치나 연결이 제한될 수 있어요.</p>
@@ -2080,26 +2034,26 @@ async function viewSettings(section) {
       </div>
     </details>
     <div class="tabs settings-tabs" role="tablist" aria-label="설정 종류">
-      <button role="tab" data-stab="me" aria-controls="settings-grid">👩‍🏫 선생님</button>
-      <button role="tab" data-stab="ai" aria-controls="settings-grid">🧠 AI</button>
-      <button role="tab" data-stab="phone" aria-controls="settings-grid">📱 휴대폰</button>
-      <button role="tab" data-stab="data" aria-controls="settings-grid">💾 백업·업데이트</button></div>
+      <button role="tab" data-stab="me" aria-controls="settings-grid">선생님</button>
+      <button role="tab" data-stab="ai" aria-controls="settings-grid">AI</button>
+      <button role="tab" data-stab="phone" aria-controls="settings-grid">휴대폰</button>
+      <button role="tab" data-stab="data" aria-controls="settings-grid">백업·업데이트</button></div>
     <div class="grid grid-2" id="settings-grid">
       <div class="card" data-pane="me" style="grid-column:1 / -1">
-        <h2>👩‍🏫 선생님</h2>
-        <p class="help" style="margin-top:-4px">이름은 대시보드 인사와 휴대폰 앱에 나와요. 나머지는 모두 선택이에요.</p>
+        <h2>선생님</h2>
+        <p class="help" style="margin-top:-4px">이름은 홈 화면과 휴대폰 앱에 나와요. 나머지는 모두 선택이에요.</p>
         ${profileFields(s, '')}
       </div>
       <div class="card" data-pane="data" id="help-card" style="grid-column:1 / -1;order:4">
-        <div class="section-title"><h2>📮 도움 · 소식 받기</h2></div>
+        <div class="section-title"><h2>도움 · 소식 받기</h2></div>
         <p class="help" style="margin-top:-4px">문제가 생겼을 때 도와드리고 업데이트를 맞춰 드리려고, 하루 한 번 <b>컴퓨터 사양과 쓰담 사용 정보</b>를 보내요. <b>여기에는 학생 이름 · 기록 · 녹음이 들어가지 않아요.</b> <a href="${PRIVACY_URL}" target="_blank">개인정보 처리방침</a></p>
         <label class="check"><input type="checkbox" id="telemetry" ${s.telemetry !== '0' ? 'checked' : ''}> 사용 정보 보내기 (이름 없이 설치 번호로 · 컴퓨터 사양 · 버전 · 고른 AI · 학급·학생·기록 개수 · 초안 통계)</label>
         <p class="help" style="margin-top:8px">이름 · 학교 · 연락처 같은 선생님 정보는 <b>선생님</b> 탭에서 적고 동의한 경우에만 함께 보내요.</p>
         <div style="margin-top:8px"><button class="sm ghost" id="tm-preview">보내는 내용 그대로 보기</button></div>
-        <pre id="tm-out" class="small hidden" style="white-space:pre-wrap;background:var(--bg-2, var(--panel));padding:10px;border-radius:10px;margin-top:8px"></pre>
+        <pre id="tm-out" class="small hidden" style="white-space:pre-wrap;background:var(--bg-2, var(--panel));padding:12px;border-radius:10px;margin-top:8px"></pre>
       </div>
       <div class="card" data-pane="data" id="fb-card" style="grid-column:1 / -1;order:3">
-        <div class="section-title"><h2>💬 아이디어 · 오류 보내기</h2></div>
+        <div class="section-title"><h2>아이디어 · 오류 보내기</h2></div>
         <p class="help" style="margin-top:-4px">쓰면서 불편한 점, 있으면 좋겠는 기능, 오류를 알려 주세요. 개발자에게 바로 가고, 적은 이메일로 답장드려요.</p>
         <div class="seg-pick" role="radiogroup" aria-label="종류">
           <label class="check shrink"><input type="radio" name="fb_kind" value="idea" checked> 아이디어 제안</label>
@@ -2107,19 +2061,19 @@ async function viewSettings(section) {
           <label class="check shrink"><input type="radio" name="fb_kind" value="other"> 기타</label></div>
         <label class="field" style="margin-top:8px"><span>내용</span><textarea id="fb-msg" rows="4" placeholder="예: 반 전체 초안을 한 번에 엑셀로 받고 싶어요 / 녹음을 넣었는데 '분리중'에서 멈춰요"></textarea></label>
         <div class="row" style="margin-top:8px"><label class="field"><span>답장 받을 이메일</span><input id="fb-email" type="email" value="${esc(s.contact_email || s.plus_email || '')}" placeholder="이메일 주소"></label></div>
-        <label class="check" style="margin-top:6px"><input type="checkbox" id="fb-diag" checked> 진단 정보 함께 보내기 (컴퓨터 사양 · 설정 · 최근 오류, <b>학생 이름은 가려서</b>) <button class="sm ghost" id="fb-preview" type="button">미리 보기</button></label>
-        <pre id="fb-out" class="small hidden" style="white-space:pre-wrap;background:var(--bg-2, var(--panel));padding:10px;border-radius:10px;margin-top:8px;max-height:240px;overflow:auto"></pre>
-        <div class="row" style="margin-top:10px"><button class="primary shrink" id="fb-send" type="button">보내기</button><span id="fb-r" class="small"></span></div>
+        <label class="check" style="margin-top:8px"><input type="checkbox" id="fb-diag" checked> 진단 정보 함께 보내기 (컴퓨터 사양 · 설정 · 최근 오류, <b>학생 이름은 가려서</b>) <button class="sm ghost" id="fb-preview" type="button">미리 보기</button></label>
+        <pre id="fb-out" class="small hidden" style="white-space:pre-wrap;background:var(--bg-2, var(--panel));padding:12px;border-radius:10px;margin-top:8px;max-height:240px;overflow:auto"></pre>
+        <div class="row" style="margin-top:12px"><button class="primary shrink" id="fb-send" type="button">보내기</button><span id="fb-r" class="small"></span></div>
       </div>
       <div class="card" data-pane="data" id="trash-card" style="order:9">
-        <h2>🗑 휴지통</h2>
+        <h2>휴지통</h2>
         <p class="muted small" style="margin-top:-4px">지운 학급·학생·녹음·관찰기록·초안은 30일 동안 휴지통에 있어요. 실수로 지워도 되살릴 수 있어요.</p>
         <a class="btn" href="#/trash">휴지통 열기</a>
       </div>
       <div class="card" data-pane="me" style="grid-column:1 / -1">
-        <h2>✍️ 작성 기준</h2>
+        <h2>작성 기준</h2>
         <p class="help" style="margin-top:-4px">학교급과 기본 과목은 위 <b>선생님</b> 칸의 것을 써요.</p>
-        <h3 style="margin-top:14px">영역별 NEIS 바이트 한도</h3>
+        <h3 style="margin-top:16px">영역별 NEIS 바이트 한도</h3>
         <div class="table-wrap"><table><tbody>${s.areas.map(a => `<tr><td>${esc(a.full)}</td>
           <td style="width:120px"><input type="number" class="area-limit" data-area="${a.id}" aria-label="${esc(a.full)} 바이트 한도" value="${a.limit}" style="padding:4px 8px"></td>
           <td class="small muted" style="width:90px">≈ ${Math.round(a.limit / 3)}자</td></tr>`).join('')}</tbody></table></div>
@@ -2133,13 +2087,13 @@ async function viewSettings(section) {
           <textarea id="style_examples" rows="6" placeholder="AI가 이 문체를 따라 씁니다. 학생 이름은 지우고 넣으세요.">${esc(s.style_examples)}</textarea></label>
       </div>
       <div class="card" id="import" data-pane="phone" style="grid-column:1 / -1;order:2">
-        <div class="section-title"><h2>📥 녹음 가져오기</h2>
+        <div class="section-title"><h2>녹음 가져오기</h2>
           <label class="check"><input type="checkbox" id="auto_process" ${s.auto_process === '1' ? 'checked' : ''}> 들어오면 자동으로 처리 (받아쓰기 → 학생별로 나누기까지)</label></div>
         <p class="help" style="margin-top:-4px">한 수업에 여러 학생을 한 번에 녹음해도 됩니다. 파일을 학생별로 나누거나 이름을 붙일 필요가 없습니다 — 이름이 언급된 곳을 기준으로 자동으로 나눕니다. 학급은 아래 <b>시간표</b>로 녹음 시각에 맞춰 자동 지정됩니다.</p>
         <div id="src-box"><p class="muted">불러오는 중…</p></div>
       </div>
       <div class="card" data-pane="phone" id="timetable-card" style="grid-column:1 / -1;order:3">
-        <div class="section-title"><h2>🗓 시간표 (녹음 시각 → 학급 자동 지정)</h2><span class="muted small">수업 시간 중이나 끝난 뒤 15분 안의 녹음·메모는 그 시간 학급으로 들어갑니다</span></div>
+        <div class="section-title"><h2>시간표 (녹음 시각 → 학급 자동 지정)</h2><span class="muted small">수업 시간 중이나 끝난 뒤 15분 안의 녹음·메모는 그 시간 학급으로 들어갑니다</span></div>
         <div class="split" style="grid-template-columns: 180px 1fr">
           <label class="field"><span>교시 시간 (한 줄에 하나)</span><textarea id="period_times" rows="9" style="font-variant-numeric:tabular-nums">${esc(s.period_times)}</textarea></label>
           <div id="tt-box" style="overflow:auto"></div>
@@ -2147,15 +2101,15 @@ async function viewSettings(section) {
       </div>
       <div class="card" style="grid-column:1 / -1;order:2" id="stt" data-pane="ai">
         <div class="section-title"><h2>받아쓰기(음성 → 글자) 엔진</h2><span id="stt-active" class="small"></span></div>
-        <div class="row" style="gap:18px;align-items:center">
+        <div class="row" style="gap:16px;align-items:center">
           <label class="check shrink"><input type="radio" name="stt_engine" value="whisper" ${s.stt_engine !== 'gemini' ? 'checked' : ''}> <b>이 컴퓨터에서 (Whisper)</b> — 지원 기기에서 사용 · 무료</label>
           <label class="check shrink"><input type="radio" name="stt_engine" value="gemini" ${s.stt_engine === 'gemini' ? 'checked' : ''}> Gemini — 녹음을 구글로 보내서 받아쓰기</label>
         </div>
         <p class="help"><b>Whisper</b>는 오픈AI가 공개한 음성 인식 모델을 이 컴퓨터에서 직접 돌립니다. 모델을 받은 뒤에는 API 키 없이 <b>녹음을 이 컴퓨터에서 처리</b>합니다. 모델 다운로드에는 인터넷이 필요해요. 별도로 켠 클라우드 동기화·백업은 해당 서비스로 전송됩니다.</p>
-        <div id="wh-box" style="margin-top:10px"><p class="muted">확인 중…</p></div>
+        <div id="wh-box" style="margin-top:12px"><p class="muted">확인 중…</p></div>
       </div>
       <div class="card" style="grid-column:1 / -1;order:1" id="ai-card" data-pane="ai">
-        <div class="section-title"><h2>🧠 AI</h2><span id="ai-now" class="small"></span></div>
+        <div class="section-title"><h2>AI</h2><span id="ai-now" class="small"></span></div>
         <p class="help" style="margin-top:-4px">현재 쓰는 방식과 준비 상태를 먼저 확인하세요. 바꾸려면 <b>기록 정리 · 플러스 설정</b>을 펼치세요. 방식 버튼을 누르면 바로 적용돼요. 받아쓰기 방식은 아래에서 따로 설정해요.</p>
         <div id="ai-guidance" class="info-box" role="status" aria-live="polite">현재 설정을 확인하고 있어요…</div>
         <details id="ai-methods" style="margin-top:12px"><summary>기록 정리 · 플러스 설정</summary><div class="ai-tiles" id="ai-tiles"></div></details>
@@ -2172,19 +2126,19 @@ async function viewSettings(section) {
             <li><b>배포 › 새 배포</b> → 톱니바퀴 <b>웹 앱</b> → 실행: <b>나</b> · 액세스: <b>모든 사용자</b> → 배포</li>
             <li>권한 검토 → 내 계정 → (경고가 뜨면 <b>고급 → 이동</b>) → <b>허용</b></li>
             <li>나온 <b>웹 앱 URL</b>을 오른쪽에 붙여넣고 <b>연결 확인</b></li></ol>
-            <p class="small muted" style="margin:6px 0 0">'스크립트 복사'에는 이 컴퓨터 전용 보안 토큰이 들어 있어서, 주소를 알아도 다른 사람은 기록에 접근할 수 없습니다.</p></div>
+            <p class="small muted" style="margin:8px 0 0">'스크립트 복사'에는 이 컴퓨터 전용 보안 토큰이 들어 있어서, 주소를 알아도 다른 사람은 기록에 접근할 수 없습니다.</p></div>
           <div>
             <label class="field"><span>웹 앱 URL</span><input id="sheets_url" value="${esc(s.sheets_url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
             <div class="row" style="margin-top:8px"><button class="shrink" id="g-test">연결 확인</button><span id="g-test-r" class="small"></span></div>
             <label class="check" style="margin-top:12px"><input type="checkbox" id="sheets_auto" ${s.sheets_auto === '1' ? 'checked' : ''}> 구글시트에 자동 반영 (바뀐 내용이 있을 때 5분마다)</label><br>
-            <label class="check" style="margin-top:6px"><input type="checkbox" id="drive_backup" ${s.drive_backup === '1' ? 'checked' : ''}> 하루 한 번 구글 드라이브에 전체 백업 (최근 30개 보관)</label>
+            <label class="check" style="margin-top:8px"><input type="checkbox" id="drive_backup" ${s.drive_backup === '1' ? 'checked' : ''}> 하루 한 번 구글 드라이브에 전체 백업 (최근 30개 보관)</label>
             <div class="row" style="margin-top:12px"><button class="shrink" id="g-sync">지금 시트에 반영</button><button class="shrink" id="g-backup">지금 드라이브 백업</button></div>
             <p class="help" id="g-last"></p>
           </div>
         </div>
       </div>
       <div class="card" style="grid-column:1 / -1;order:0" id="qr-link" data-pane="phone">
-        <div class="section-title"><h2>📱 휴대폰 연결 — QR 한 번</h2><span id="rl-state" class="small"></span></div>
+        <div class="section-title"><h2>휴대폰 연결 — QR 한 번</h2><span id="rl-state" class="small"></span></div>
         <p class="help" style="margin-top:-4px">지원되는 아이폰·안드로이드와 맥·윈도우를 연결해요. 휴대폰 쓰담 앱 → <b>연결</b> 탭에서 아래 QR을 찍으세요. <b>양쪽 인터넷과 실행 중인 컴퓨터 쓰담</b>이 필요해요. 같은 Wi-Fi일 필요는 없어요. 연결한 기기 사이에 녹음 · 한 줄 메모 · 학생 기록이 오가요.</p>
         <div class="combo" id="combo">
           <div class="combo-tabs">${[['ios-mac', '아이폰 → 맥'], ['ios-win', '아이폰 → 윈도우'], ['and-mac', '안드로이드 → 맥'], ['and-win', '안드로이드 → 윈도우']]
@@ -2194,35 +2148,35 @@ async function viewSettings(section) {
         <div class="split">
           <div style="text-align:center"><div id="rl-qr" class="muted small">불러오는 중…</div></div>
           <div>
-            <div class="info-box small"><b>🔒 안전하게</b><br>녹음과 기록은 이 컴퓨터와 연결한 폰만 아는 열쇠로 <b>암호화</b>돼서 건너가요. 중간 서버는 내용을 볼 수 없고, 받자마자 지워져요.</div>
-            <div id="rl-devs" class="small" style="margin-top:10px"></div>
-            <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="sm" id="rl-poll">지금 받기</button><button class="sm ghost" id="rl-new">새 QR 만들기</button><button class="sm ghost danger" id="rl-off">연결 끊기</button></div>
+            <div class="info-box small"><b>안전하게</b><br>녹음과 기록은 이 컴퓨터와 연결한 폰만 아는 열쇠로 <b>암호화</b>돼서 건너가요. 중간 서버는 내용을 볼 수 없고, 받자마자 지워져요.</div>
+            <div id="rl-devs" class="small" style="margin-top:12px"></div>
+            <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="sm" id="rl-poll">지금 받기</button><button class="sm ghost" id="rl-new">새 QR 만들기</button><button class="sm ghost danger" id="rl-off">연결 끊기</button></div>
             <p class="small muted" style="margin:8px 0 0">아이폰과 맥이 같은 Apple ID면 QR 없이도 iCloud로 이어져요. 둘 다 써도 괜찮아요.</p>
           </div>
         </div>
-        <div class="info-box" id="pc-sync" style="margin-top:14px"><b>💜 다른 컴퓨터와 자동 맞추기</b> <span class="small muted">— 쓰담 플러스</span>
+        <div class="info-box" id="pc-sync" style="margin-top:16px"><b>다른 컴퓨터와 자동 맞추기</b> <span class="small muted">— 쓰담 플러스</span>
           <div class="small muted" style="margin-top:4px">집 맥과 학교 윈도우처럼 컴퓨터 두 대 이상에서 학급·학생·관찰 기록·초안이 저절로 같아져요. 휴대폰 녹음은 먼저 켜진 컴퓨터가 받고, 정리된 기록은 다른 컴퓨터에도 가요. 모두 암호화돼서 건너가요.</div>
           <div id="pc-sync-body" style="margin-top:8px"></div>
         </div>
       </div>
       <div class="card" style="grid-column:1 / -1;order:1" id="phone" data-pane="phone">
         <details><summary><b>다른 방법: 구글 드라이브를 거쳐 보내기</b> <span class="small muted">— 학교 인터넷이 QR 연결을 막을 때만 쓰세요. 위 QR로 이어졌다면 필요 없어요.</span></summary>
-        <div class="section-title" style="margin-top:10px"><span></span><label class="check"><input type="checkbox" id="drive_inbox" ${s.drive_inbox === '1' ? 'checked' : ''}> 구글 드라이브로 온 휴대폰 녹음 가져오기</label></div>
+        <div class="section-title" style="margin-top:12px"><span></span><label class="check"><input type="checkbox" id="drive_inbox" ${s.drive_inbox === '1' ? 'checked' : ''}> 구글 드라이브로 온 휴대폰 녹음 가져오기</label></div>
         <div class="split">
           <div class="info-box"><b>아이폰</b> — App Store에서 <b>쓰담</b> 설치 → 녹음하면 <b>iCloud로 자동 연동</b> (같은 Apple ID면 설정 없음)${s.platform === 'win' ? '<br><span class="small muted">윈도우 PC는 iCloud for Windows가 설치돼 있어야 합니다. 없으면 아래 구글 연결을 쓰세요.</span>' : ''}
             <br><br><b>안드로이드(갤럭시) · 아이폰 공통</b> — Play 스토어/App Store에서 <b>쓰담</b> 설치 → 앱의 <b>컴퓨터 연결</b> → 오른쪽 QR 찍기 → 녹음이 <b>내 구글 드라이브</b>를 거쳐 이 컴퓨터로 자동 전송
-            <p class="small muted" style="margin:6px 0 0">QR에는 '녹음 올리기'만 가능한 전용 열쇠가 들어 있습니다. 휴대폰을 잃어버려도 기록을 볼 수는 없습니다. <b>💾 백업·업데이트 → 구글 연결</b>이 먼저 되어 있어야 해요.</p></div>
+            <p class="small muted" style="margin:8px 0 0">QR에는 '녹음 올리기'만 가능한 전용 열쇠가 들어 있습니다. 휴대폰을 잃어버려도 기록을 볼 수는 없습니다. <b>백업·업데이트 → 구글 연결</b>이 먼저 되어 있어야 해요.</p></div>
           <div style="text-align:center"><div id="qr-box" class="muted small">불러오는 중…</div>
             <button class="sm" id="phone-scan" style="margin-top:8px">휴대폰 녹음 지금 가져오기</button></div>
         </div></details>
-        <div class="source" id="ts-box" style="margin-top:14px"></div>
+        <div class="source" id="ts-box" style="margin-top:16px"></div>
       </div>
       <div class="card" style="grid-column:1 / -1;order:1" id="backup-card" data-pane="data">
         <div class="section-title"><h2>백업 · 복원 · 엑셀</h2>
-          <span style="display:flex;gap:6px;flex-wrap:wrap"><button id="backup">지금 백업 (이 컴퓨터)</button><button id="xlsx-all" class="primary">전체 엑셀로 저장</button></span></div>
+          <span style="display:flex;gap:8px;flex-wrap:wrap"><button id="backup">지금 백업 (이 컴퓨터)</button><button id="xlsx-all" class="primary">전체 엑셀로 저장</button></span></div>
         <p class="help" style="margin-top:-4px">이 컴퓨터에는 매일 기록이 자동 백업(30일)됩니다. 클라우드 백업을 켜 두면 컴퓨터 밖에도 기록 사본을 보관할 수 있습니다. 녹음 원본은 아래 ‘녹음 원본도 이 클라우드 폴더에 자동 백업’을 따로 켜야 함께 보관됩니다.</p>
         <p class="help">백업은 이 컴퓨터와, 선생님이 켠 경우 본인의 클라우드 폴더 · 구글 드라이브에만 저장됩니다. 쓰담 서버에는 백업되지 않으니, 컴퓨터 고장에 대비하려면 아래의 클라우드 폴더 백업이나 구글 드라이브 백업을 켜 두세요. 컴퓨터 밖으로 나가는 백업에는 쓰담 플러스 로그인 · 휴대폰 연결 · AI 키가 들어가지 않아, 새 컴퓨터에서 복원한 뒤에는 다시 연결해야 합니다.</p>
-        <div class="source" id="cf-box" style="margin-top:10px"></div>
+        <div class="source" id="cf-box" style="margin-top:12px"></div>
         <div class="split" style="margin-top:8px">
           <div><h3>복원할 백업 고르기</h3><div id="bk-list" class="small"><p class="muted">불러오는 중…</p></div></div>
           <div><h3>파일로 복원</h3><p class="help">받아 둔 백업 파일(.zip 또는 .db)을 고르세요. 복원 전에 지금 상태를 자동 백업합니다.</p>
@@ -2230,7 +2184,7 @@ async function viewSettings(section) {
         </div>
       </div>
       <div class="card" data-pane="data" style="grid-column:1 / -1;order:3" id="update-card">
-        <div class="section-title"><h2>✨ 프로그램 업데이트</h2>
+        <div class="section-title"><h2>프로그램 업데이트</h2>
           <label class="switch"><input type="checkbox" id="auto_update" ${s.auto_update !== '0' ? 'checked' : ''}> 자동으로 업데이트</label></div>
         <p class="muted small" style="margin-top:-4px">새 버전이 나오면 쉬는 틈에 알아서 바꿔요. 학생 기록은 그대로예요.</p>
         <p class="small" id="upd-info">현재 버전 확인 중…</p>
@@ -2239,7 +2193,7 @@ async function viewSettings(section) {
         <p class="help">자동 업데이트는 20분 동안 아무 조작이 없고, AI 작업·모델 내려받기가 없을 때만 해요. 바꾸기 직전에 기록을 자동 백업해요.</p>
       </div>
     </div>
-    <div style="position:sticky;bottom:0;padding:14px 0;background:linear-gradient(transparent, var(--bg) 30%);display:flex;justify-content:flex-start">
+    <div style="position:sticky;bottom:0;padding:16px 0;background:linear-gradient(transparent, var(--bg) 30%);display:flex;justify-content:flex-start">
       <span class="save-chip" id="save-chip">바꾸면 바로 저장돼요</span></div>`;
   bindProfile(document, '');
   $('#open-data').onclick = e => { e.preventDefault(); api('/api/open_data', {}); };
@@ -2261,7 +2215,7 @@ async function viewSettings(section) {
   // 자동 저장: 무엇이든 바꾸면 바로 저장하고, 바꾼 칸과 아래 표시가 초록으로 반짝
   const chip = $('#save-chip');
   const flashSaved = el => {
-    chip.textContent = '✓ 저장됐어요'; chip.classList.add('on');
+    chip.textContent = '저장됐어요'; chip.classList.add('on');
     clearTimeout(chip._t); chip._t = setTimeout(() => { chip.classList.remove('on'); chip.textContent = '바꾸면 바로 저장돼요'; }, 1800);
     const c = el && el.closest('.card'); if (c) { c.classList.remove('saved-flash'); void c.offsetWidth; c.classList.add('saved-flash'); }
   };
@@ -2281,15 +2235,14 @@ async function viewSettings(section) {
       if (chip.isConnected) { flashSaved(el); updateModeBadge(); }
     }, 250);
   });
-  // ── 🧠 AI 카드: 하나 고르면 바로 바뀜 ──
+  // ── AI 카드: 하나 고르면 바로 바뀜 ──
   const gb = n => (n / 1e9).toFixed(1) + 'GB';
   const ENG_NAME = { plus: '쓰담 플러스로', apple: '기기 내 기록 정리로', manual: '이름 기준 기록 정리로' };
   let aiSt = null;
   const aiGen = ++AI_GEN;   // 설정 화면을 다시 열면 예전 화면의 갱신은 멈춤 (두 갱신이 번갈아 그려 깜빡이지 않게)
-  const tileHtml = (id, icon, title, sub, status, on, disabled) => `
+  const tileHtml = (id, title, sub, status, on, disabled) => `
     <button class="ai-tile${on ? ' on' : ''}${disabled ? ' off' : ''}" data-choice="${id}" ${disabled ? 'aria-disabled="true"' : ''}>
-      <span class="ai-tile-check">${on ? '✓ 사용 중' : ''}</span>
-      <span class="ai-tile-icon">${icon}</span><b>${title}</b><span class="small muted">${sub}</span>
+      <span class="ai-tile-head"><b>${title}</b><span class="ai-tile-check">${on ? ic('check') + '사용 중' : ''}</span></span><span class="small muted">${sub}</span>
       <span class="ai-tile-status small">${status}</span></button>`;
   let plusSt = { loggedIn: false }, plusFresh = false, plusWait = null;
   const aiLoad = async (tick) => {
@@ -2303,9 +2256,9 @@ async function viewSettings(section) {
     const plusOn = !!(plusSt.loggedIn && plusSt.sub && plusSt.sub.active);
     const ymd = d => d ? new Date(d).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : '';
     $('#ai-tiles').innerHTML =
-      (st.plus_enabled ? tileHtml('plus', '💜', '쓰담 플러스', '로그인으로 연결 · 텍스트는 외부 AI로 처리', plusOn ? `✓ ${esc(plusSt.sub.planName)} · ${ymd(plusSt.sub.endsAt)}까지` : '앱 스토어 구독 · 학교 이용권 연결', choice === 'plus', false) : '') +
-      tileHtml('apple', '🍎', '기기 내 기록 정리', '학생별 나누기 · 지원 기기에서 사용', st.apple.text, st.active_seg === 'apple', st.apple.state !== 'ready') +
-      tileHtml('manual', '✋', '이름 기준 기록 정리', 'AI 없이 학생 이름을 기준으로 나누기', '', st.active_seg === 'rules', false);
+      (st.plus_enabled ? tileHtml('plus', '쓰담 플러스', '로그인으로 연결 · 텍스트는 외부 AI로 처리', plusOn ? `${esc(plusSt.sub.planName)} · ${ymd(plusSt.sub.endsAt)}까지` : '앱 스토어 구독 · 학교 이용권 연결', choice === 'plus', false) : '') +
+      tileHtml('apple', '기기 내 기록 정리', '학생별 나누기 · 지원 기기에서 사용', st.apple.text, st.active_seg === 'apple', st.apple.state !== 'ready') +
+      tileHtml('manual', '이름 기준 기록 정리', 'AI 없이 학생 이름을 기준으로 나누기', '', st.active_seg === 'rules', false);
     $('#ai-now').textContent = `기록 정리: ${st.active_seg === 'apple' ? '기기 안 AI' : '이름 기준'} · 세특 초안: ${st.draft === 'gemini' ? '플러스 클라우드 AI' : '외부에서 작성 후 붙여넣기'}`;
     // 고른 것에 맞는 설명·설정
     // Preserve the user's expanded/collapsed choice during refreshes.
@@ -2313,33 +2266,33 @@ async function viewSettings(section) {
     let d = '';
     if (st.plus_enabled && (choice === 'plus' || showPlus)) {
       if (!plusSt.loggedIn) {
-        d = `<div class="spec">💜 <b>쓰담 플러스 연결</b> — 휴대폰 쓰담 앱에서 구독하거나 학교 이용권을 받은 이메일로 로그인해 주세요. 이름 기준 기록 정리와 프롬프트 복사·결과 붙여넣기는 무료로 계속 쓸 수 있어요.
+        d = `<div class="spec"><b>쓰담 플러스 연결</b> — 휴대폰 쓰담 앱에서 구독하거나 학교 이용권을 받은 이메일로 로그인해 주세요. 이름 기준 기록 정리와 프롬프트 복사·결과 붙여넣기는 무료로 계속 쓸 수 있어요.
           <div class="small muted" style="margin-top:4px">학생 이름은 이 컴퓨터에서 '학생1'처럼 가린 뒤 보내요. 서리아트 서버는 내용을 저장하지 않아요.</div>
-          ${plusSt.googleUrl ? `<div class="row" style="margin-top:10px"><a class="btn sm primary shrink" id="plus-google" href="${esc(plusSt.googleUrl)}" target="_blank">구글로 로그인 ↗</a><span class="small muted">브라우저에서 로그인하면 여기로 돌아와요 · 또는 아래 이메일 인증번호로</span></div>` : ''}
-          <div class="row" style="margin-top:10px"><input id="plus-email" type="email" placeholder="이메일 주소" value="${esc(plusEmail)}" style="max-width:260px"><button class="sm primary shrink" id="plus-send">인증번호 받기</button></div>
+          ${plusSt.googleUrl ? `<div class="row" style="margin-top:12px"><a class="btn sm primary shrink" id="plus-google" href="${esc(plusSt.googleUrl)}" target="_blank">구글로 로그인 ↗</a><span class="small muted">브라우저에서 로그인하면 여기로 돌아와요 · 또는 아래 이메일 인증번호로</span></div>` : ''}
+          <div class="row" style="margin-top:12px"><input id="plus-email" type="email" placeholder="이메일 주소" value="${esc(plusEmail)}" style="max-width:260px"><button class="sm primary shrink" id="plus-send">인증번호 받기</button></div>
           <div class="row${plusCodeSent ? '' : ' hidden'}" id="plus-code-row" style="margin-top:8px"><input id="plus-code" inputmode="numeric" placeholder="메일로 온 인증번호" style="max-width:180px"><button class="sm primary shrink" id="plus-login">로그인</button></div>
-          <div id="plus-r" class="small" style="margin-top:6px">${plusSt.error ? esc(plusSt.error) : ''}</div>
-          <div class="small muted" style="margin-top:6px">학교에서 학교 코드를 받았다면 <a href="https://apps.seoriarts.com/sseudam/school" target="_blank">학교 코드로 좌석 받기 ↗</a>를 먼저 한 뒤 같은 이메일로 로그인해 주세요.</div></div>`;
+          <div id="plus-r" class="small" style="margin-top:8px">${plusSt.error ? esc(plusSt.error) : ''}</div>
+          <div class="small muted" style="margin-top:8px">학교에서 학교 코드를 받았다면 <a href="https://apps.seoriarts.com/sseudam/school" target="_blank">학교 코드로 좌석 받기 ↗</a>를 먼저 한 뒤 같은 이메일로 로그인해 주세요.</div></div>`;
       } else if (plusOn) {
         const u = plusSt.sub;
         const school = u.plan === 'school';                 // 학교 계약으로 받은 이용권
         const renew = !u.autoRenew && u.plan !== 'staff' && !school;   // 자동 결제가 없으면 연장하기 (미리 사도 남은 기간 뒤에 이어 붙음)
-        d = `<div class="spec">💜 <b>${esc(plusSt.email)}</b> · ${esc(u.planName)} · <b>${ymd(u.endsAt)}</b>까지 (<b${renew && (u.daysToEnd ?? u.daysLeft) <= 7 ? ' style="color:var(--amber)"' : ''}>${u.daysToEnd ?? u.daysLeft}일 남음</b>)${u.autoRenew ? ' · 자동 결제' : ''}
+        d = `<div class="spec"><b>${esc(plusSt.email)}</b> · ${esc(u.planName)} · <b>${ymd(u.endsAt)}</b>까지 (<b${renew && (u.daysToEnd ?? u.daysLeft) <= 7 ? ' style="color:var(--amber)"' : ''}>${u.daysToEnd ?? u.daysLeft}일 남음</b>)${u.autoRenew ? ' · 자동 결제' : ''}
           <div class="small muted" style="margin-top:4px">AI 초안 ${(u.cap || 0) >= 1e8 ? '무제한' : Math.max(0, (u.cap || 0) - (u.used || 0)).toLocaleString() + '회 남음'}${(u.deepCap || 0) > 0 ? ' · 정성 초안 ' + ((u.deepCap || 0) >= 1e8 ? '무제한' : Math.max(0, (u.deepCap || 0) - (u.deepUsed || 0)) + '회 남음') : ''} · 등록된 컴퓨터 ${plusSt.devices.length}/${plusSt.deviceLimit}대 (${plusSt.devices.map(x => esc(x.device_name)).join(', ')})${plusSt.offline ? ' · 지금은 서버 확인이 안 돼서 마지막 상태를 보여요' : ''}</div>
           <div class="small muted" style="margin-top:4px">${school ? '학교에서 받은 이용권이에요. 이용권에 대한 문의는 학교 담당 선생님께 해 주세요.' : '새 구독과 구매 복원은 구매한 스토어의 쓰담 앱에서 진행해요. 같은 이메일로 로그인해 주세요.'}</div>
           <div class="row" style="margin-top:8px">${choice !== 'plus' ? '<button class="sm primary shrink" id="plus-use">쓰담 플러스로 쓰기</button>' : ''}<a class="btn sm shrink" href="https://apps.seoriarts.com/sseudam/plus" target="_blank">구독·결제 관리 ↗</a><button class="sm ghost shrink" id="plus-out">이 컴퓨터 로그아웃</button></div></div>`;
       } else {
-        d = `<div class="spec">💜 <b>이용권을 연결해 주세요</b>
+        d = `<div class="spec"><b>이용권을 연결해 주세요</b>
           <div class="small muted" style="margin-top:4px">이름 기준 기록 정리와 프롬프트 복사·결과 붙여넣기 등 기존 무료 기능을 이용해 주세요. 개인 구독은 App Store·Google Play의 쓰담 앱에서 구매한 뒤 같은 이메일로 로그인해 주세요. 기존 이용권은 앱에서 구매 복원 후 다시 확인할 수 있어요.</div>
           <div class="row" style="margin-top:8px"><button class="sm shrink" id="plus-refresh">구독 다시 확인</button><a class="btn sm shrink" href="https://apps.seoriarts.com/sseudam/school" target="_blank">학교 코드가 있어요 ↗</a><a class="btn sm shrink" href="https://apps.seoriarts.com/sseudam/plus" target="_blank">구독·결제 관리 ↗</a><button class="sm ghost shrink" id="plus-out">이 컴퓨터 로그아웃</button></div></div>`;
       }
     } else if (choice === 'apple') {
-      d = `<div class="spec">🍎 ${esc(st.apple.text)} <button class="sm" id="la-test-apple">시험해 보기</button> <span id="la-apple-r" class="small"></span>
+      d = `<div class="spec">${esc(st.apple.text)} <button class="sm" id="la-test-apple">시험해 보기</button> <span id="la-apple-r" class="small"></span>
         <div class="small muted" style="margin-top:4px">학생별 기록 정리에만 써요. 세특 초안은 플러스 클라우드 AI 또는 외부에서 작성한 결과 붙여넣기를 이용하세요.</div></div>`;
     } else if (choice === 'manual') {
-      d = `<div class="spec">✋ 이름이 나온 곳을 기준으로 나눠요. 세특 초안은 <b>프롬프트 복사</b> 버튼을 눌러 ChatGPT·Gemini 앱에 붙여넣으면 돼요.</div>`;
+      d = `<div class="spec">이름이 나온 곳을 기준으로 나눠요. 세특 초안은 <b>프롬프트 복사</b> 버튼을 눌러 ChatGPT·Gemini 앱에 붙여넣으면 돼요.</div>`;
     } else if (choice === 'gemini' && !st.has_key) {
-      d = `<div class="spec">🔑 아래에 키를 넣고 <b>연결 확인</b>을 누르면 바로 써요. 키가 없는 동안엔 이름 기준으로 나눠요.</div>`;
+      d = `<div class="spec">아래에 키를 넣고 <b>연결 확인</b>을 누르면 바로 써요. 키가 없는 동안엔 이름 기준으로 나눠요.</div>`;
     }
     $('#ai-detail').innerHTML = d;
     // 엔터 = 옆 버튼 누르기 (설정 저장이 아니라 인증번호 받기 · 로그인 · 베타 신청)
@@ -2366,7 +2319,7 @@ async function viewSettings(section) {
       try {
         const r = await api('/api/plus/verify', { email: plusEmail, code: ($('#plus-code') || {}).value || '' }, { silent: true });
         plusCodeSent = false;
-        toast(r.sub && r.sub.active ? '쓰담 플러스로 바꿨어요 ✓' : '로그인했어요 ✓');
+        toast(r.sub && r.sub.active ? '쓰담 플러스로 바꿨어요' : '로그인했어요');
         flashSaved($('#ai-tiles')); aiLoad(); updateModeBadge();
       } catch (e) { say(`<span class="bad-text">${esc(e.message)}</span>`); }
     };
@@ -2378,14 +2331,14 @@ async function viewSettings(section) {
         const s = await api('/api/plus?refresh=0', undefined, { silent: true }).catch(() => ({}));
         if (!s.loggedIn) return;
         clearInterval(plusWait); plusFresh = false;
-        toast(s.sub && s.sub.active ? '쓰담 플러스로 바꿨어요 ✓' : '로그인했어요 ✓');
+        toast(s.sub && s.sub.active ? '쓰담 플러스로 바꿨어요' : '로그인했어요');
         flashSaved($('#ai-tiles')); aiLoad(); updateModeBadge();
       }, 2000);
     };
     if ($('#plus-use')) $('#plus-use').onclick = () => aiChoose('plus', $('.ai-tile[data-choice=plus]'));
     if ($('#plus-refresh')) $('#plus-refresh').onclick = () => { plusFresh = false; aiLoad(); };
     if ($('#plus-beta')) $('#plus-beta').onclick = async () => {
-      try { await api('/api/plus/beta', { message: $('#plus-beta-msg').value }, { silent: true }); toast('베타 신청을 받았어요. 승인되면 메일로 알려 드려요 ✓'); plusFresh = false; aiLoad(); }
+      try { await api('/api/plus/beta', { message: $('#plus-beta-msg').value }, { silent: true }); toast('베타 신청을 받았어요. 승인되면 메일로 알려 드려요'); plusFresh = false; aiLoad(); }
       catch (e) { $('#plus-r').innerHTML = `<span class="bad-text">${esc(e.message)}</span>`; }
     };
     if ($('#plus-out')) $('#plus-out').onclick = async () => {
@@ -2401,10 +2354,9 @@ async function viewSettings(section) {
     showPlus = false;
     if (tile && tile.classList.contains('off')) { toast(tile.querySelector('.ai-tile-status').textContent || '이 컴퓨터에선 쓸 수 없어요', true); return; }
     $$('.ai-tile').forEach(t => t.classList.toggle('on', t === tile));
-    if (tile) { tile.classList.remove('pop'); void tile.offsetWidth; tile.classList.add('pop'); }
     try {
       const r = await api('/api/ai/choose', { choice, provider });
-      toast(choice === 'gemini' ? `${r.provider_label} 쪽으로 바꿨어요 ✓` : `${ENG_NAME[choice]} 바꿨어요 ✓`);
+      toast(choice === 'gemini' ? `${r.provider_label} 쪽으로 바꿨어요` : `${ENG_NAME[choice]} 바꿨어요`);
       flashSaved(tile);
       if (choice === 'gemini' && !r.has_key) setTimeout(() => $('#key') && $('#key').focus(), 300);
     } catch (e) { /* 오류 토스트 */ }
@@ -2415,25 +2367,25 @@ async function viewSettings(section) {
     try {
       const r = await api('/api/localai/test', { engine }, { silent: true });
       const good = r.correct === r.total;
-      out.innerHTML = `<span class="${good ? 'ok-text' : ''}">${good ? '✓ ' : ''}${r.total}문장 중 ${r.correct}개 맞음 · ${r.seconds}초</span>${good ? '' : ' — 더 큰 모델이 더 정확해요'}`;
+      out.innerHTML = `<span class="${good ? 'ok-text' : ''}">${r.total}문장 중 ${r.correct}개 맞음 · ${r.seconds}초</span>${good ? '' : ' — 더 큰 모델이 더 정확해요'}`;
     } catch (e) { out.innerHTML = `<span class="bad-text">${esc(e.message)}</span>`; }
   };
   aiLoad();
-  // 📱 휴대폰 · 컴퓨터 조합별 안내 (모두 QR이 기본, 조합마다 덤으로 되는 것)
+  // 휴대폰 · 컴퓨터 조합별 안내 (모두 QR이 기본, 조합마다 덤으로 되는 것)
   const COMBO = {
     'ios-mac': `<ol><li>아이폰 App Store에서 <b>쓰담</b> 설치</li><li>쓰담 앱 → <b>연결</b> 탭 → <b>컴퓨터와 QR로 연결</b> → 이 화면의 QR 찍기</li><li>끝. 녹음 · 한 줄 메모가 이 맥으로 오고, 학생 기록은 양쪽이 같아져요.</li></ol>
       <p class="muted">덤: 같은 Apple ID면 iCloud로도 이어져요(둘 다 켜도 괜찮아요). 쓰담 앱 대신 아이폰 기본 <b>음성 메모 · 메모</b> 앱을 쓰고 싶으면 아래 <b>녹음 가져오기</b> ① ②를 켜세요.</p>`,
     'ios-win': `<ol><li>아이폰 App Store에서 <b>쓰담</b> 설치</li><li>쓰담 앱 → <b>연결</b> 탭 → <b>컴퓨터와 QR로 연결</b> → 이 화면의 QR 찍기</li><li>끝. 녹음 · 한 줄 메모가 이 컴퓨터로 오고, 학생 기록은 양쪽이 같아져요.</li></ol>
-      <p class="muted">윈도우는 iCloud가 기본으로 없어서 QR이 가장 쉬워요. 아이폰 기본 음성 메모 · 메모 앱 자동 가져오기는 맥에서만 돼요 — 대신 쓰담 앱의 녹음과 <b>한 줄로 남기기</b>(🎤로 말하면 글자로)를 쓰세요.</p>`,
+      <p class="muted">윈도우는 iCloud가 기본으로 없어서 QR이 가장 쉬워요. 아이폰 기본 음성 메모 · 메모 앱 자동 가져오기는 맥에서만 돼요 — 대신 쓰담 앱의 녹음과 <b>한 줄로 남기기</b>(마이크로 말하면 글자로)를 쓰세요.</p>`,
     'and-mac': `<ol><li>안드로이드에 <b>쓰담</b> 설치 (Play 스토어 또는 <a href="https://github.com/hanseolhui/sseudam/releases/latest" target="_blank">설치 파일</a>)</li><li>쓰담 앱 → <b>연결</b> 탭 → <b>QR 찍기</b> → 이 화면의 QR 찍기</li><li>끝. 녹음 · 한 줄 메모가 이 맥으로 오고, 학생 기록은 양쪽이 같아져요.</li></ol>
-      <p class="muted">메모: 쓰담 앱 홈의 <b>한 줄로 남기기</b>에 쓰거나 🎤로 말하면 글자로 바뀌어 자동으로 와요(따로 설정 없음). 갤럭시 기본 <b>녹음</b> 앱으로 녹음했다면 그 파일을 <b>공유 → 쓰담</b>으로 보내면 돼요.</p>`,
+      <p class="muted">메모: 쓰담 앱 홈의 <b>한 줄로 남기기</b>에 쓰거나 마이크로 말하면 글자로 바뀌어 자동으로 와요(따로 설정 없음). 갤럭시 기본 <b>녹음</b> 앱으로 녹음했다면 그 파일을 <b>공유 → 쓰담</b>으로 보내면 돼요.</p>`,
     'and-win': `<ol><li>안드로이드에 <b>쓰담</b> 설치 (Play 스토어 또는 <a href="https://github.com/hanseolhui/sseudam/releases/latest" target="_blank">설치 파일</a>)</li><li>쓰담 앱 → <b>연결</b> 탭 → <b>QR 찍기</b> → 이 화면의 QR 찍기</li><li>끝. 녹음 · 한 줄 메모가 이 컴퓨터로 오고, 학생 기록은 양쪽이 같아져요.</li></ol>
-      <p class="muted">메모: 쓰담 앱 홈의 <b>한 줄로 남기기</b>에 쓰거나 🎤로 말하면 글자로 바뀌어 자동으로 와요(따로 설정 없음). 갤럭시 기본 <b>녹음</b> 앱 파일은 <b>공유 → 쓰담</b>, 또는 <b>퀵 셰어</b>로 이 컴퓨터에 보내도 돼요(아래 녹음 가져오기).</p>`,
+      <p class="muted">메모: 쓰담 앱 홈의 <b>한 줄로 남기기</b>에 쓰거나 마이크로 말하면 글자로 바뀌어 자동으로 와요(따로 설정 없음). 갤럭시 기본 <b>녹음</b> 앱 파일은 <b>공유 → 쓰담</b>, 또는 <b>퀵 셰어</b>로 이 컴퓨터에 보내도 돼요(아래 녹음 가져오기).</p>`,
   };
   const comboShow = k => { $('#combo-body').innerHTML = COMBO[k]; $$('#combo [data-combo]').forEach(b => b.classList.toggle('on', b.dataset.combo === k)); };
   $$('#combo [data-combo]').forEach(b => b.onclick = () => comboShow(b.dataset.combo));
   comboShow(s.platform === 'win' ? 'ios-win' : 'ios-mac');
-  // 📱 QR 연동
+  // QR 연동
   const rlDraw = async (r) => {
     r = r || await api('/api/relay', undefined, { silent: true }).catch(() => null);
     if (!r) return;
@@ -2447,36 +2399,36 @@ async function viewSettings(section) {
     }
     ['rl-poll', 'rl-new', 'rl-off'].forEach(id => $('#' + id).classList.remove('hidden'));
     const qr = qrcode(0, 'M'); qr.addData(r.qr); qr.make();
-    $('#rl-qr').innerHTML = `<div style="background:#fff;display:inline-block;padding:10px;border-radius:12px">${qr.createSvgTag({ cellSize: 4, margin: 2 })}</div><div class="small muted" style="margin-top:6px">휴대폰 쓰담 → 컴퓨터 연결 → QR 찍기</div>`;
-    $('#rl-state').innerHTML = r.devices.length ? '<span class="ok-text">✓ 연결됨</span>' : '<span class="muted">휴대폰이 찍기를 기다리는 중</span>';
+    $('#rl-qr').innerHTML = `<div style="background:#fff;display:inline-block;padding:12px;border-radius:12px">${qr.createSvgTag({ cellSize: 4, margin: 2 })}</div><div class="small muted" style="margin-top:8px">휴대폰 쓰담 → 컴퓨터 연결 → QR 찍기</div>`;
+    $('#rl-state').innerHTML = r.devices.length ? '<span class="ok-text">연결됨</span>' : '<span class="muted">휴대폰이 찍기를 기다리는 중</span>';
     $('#rl-devs').innerHTML = r.devices.length ? '연결된 휴대폰: <b>' + r.devices.map(esc).join(', ') + '</b>' + (r.last ? ` · 마지막 확인 ${new Date(r.last * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}` : '') : '';
   };
-  // 💜 컴퓨터끼리 자동 맞추기 (쓰담 플러스)
+  // 컴퓨터끼리 자동 맞추기 (쓰담 플러스)
   const pcDraw = (r) => {
     const box = $('#pc-sync-body'); if (!box) return;
     if (!r.peer_enabled) {
       box.innerHTML = r.paired
         ? `<div class="small">쓰담 플러스를 쓰는 중일 때 켜져요. <a href="#/settings" id="pc-go-plus">설정 → AI → 쓰담 플러스</a></div>
-           <div class="row" style="margin-top:6px"><input id="pc-code" aria-label="다른 컴퓨터의 연결 코드" placeholder="다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`
+           <div class="row" style="margin-top:8px"><input id="pc-code" aria-label="다른 컴퓨터의 연결 코드" placeholder="다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`
         : `<div class="small">먼저 위에서 QR을 만들거나, 다른 컴퓨터의 연결 코드를 붙여넣어 주세요.</div>
-           <div class="row" style="margin-top:6px"><input id="pc-code" aria-label="다른 컴퓨터의 연결 코드" placeholder="다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`;
+           <div class="row" style="margin-top:8px"><input id="pc-code" aria-label="다른 컴퓨터의 연결 코드" placeholder="다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`;
     } else {
-      box.innerHTML = `<div class="small">${r.peers ? `<span class="ok-text">✓ 다른 컴퓨터 ${r.peers}대와 맞추는 중</span>` : '<span class="muted">다른 컴퓨터를 기다리는 중</span>'}</div>
-        <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="sm primary shrink" id="pc-copy">연결 코드 복사</button><span class="small muted">→ 다른 컴퓨터의 쓰담 → 설정 → 휴대폰 → 여기에 붙여넣기</span></div>
-        <div class="row" style="margin-top:6px"><input id="pc-code" aria-label="다른 컴퓨터의 연결 코드" placeholder="또는: 다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`;
+      box.innerHTML = `<div class="small">${r.peers ? `<span class="ok-text">다른 컴퓨터 ${r.peers}대와 맞추는 중</span>` : '<span class="muted">다른 컴퓨터를 기다리는 중</span>'}</div>
+        <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="sm primary shrink" id="pc-copy">연결 코드 복사</button><span class="small muted">→ 다른 컴퓨터의 쓰담 → 설정 → 휴대폰 → 여기에 붙여넣기</span></div>
+        <div class="row" style="margin-top:8px"><input id="pc-code" aria-label="다른 컴퓨터의 연결 코드" placeholder="또는: 다른 컴퓨터의 연결 코드 붙여넣기" style="flex:1 1 260px"><button class="sm shrink" id="pc-join">이 컴퓨터를 연결</button></div>`;
     }
-    if ($('#pc-copy')) $('#pc-copy').onclick = async () => { try { await navigator.clipboard.writeText(r.qr); toast('연결 코드를 복사했어요. 다른 컴퓨터에 붙여넣어 주세요 ✓'); } catch (e) { prompt('아래 코드를 복사해 주세요', r.qr); } };
+    if ($('#pc-copy')) $('#pc-copy').onclick = async () => { try { await navigator.clipboard.writeText(r.qr); toast('연결 코드를 복사했어요. 다른 컴퓨터에 붙여넣어 주세요'); } catch (e) { prompt('아래 코드를 복사해 주세요', r.qr); } };
     if ($('#pc-join')) $('#pc-join').onclick = async () => {
       const code = $('#pc-code').value.trim(); if (!code) return toast('연결 코드를 붙여넣어 주세요', true);
       if (r.paired && !confirmBox('이 컴퓨터를 다른 컴퓨터와 같은 연결로 바꿔요. 이 컴퓨터에 따로 연결했던 휴대폰은 다른 컴퓨터의 QR로 다시 찍어야 해요. 계속할까요?')) return;
-      try { const x = await api('/api/relay/join', { code }); toast('다른 컴퓨터와 연결했어요 ✓ 기록이 곧 맞춰져요'); rlDraw(x); } catch (e) { /* 토스트 */ }
+      try { const x = await api('/api/relay/join', { code }); toast('다른 컴퓨터와 연결했어요. 기록이 곧 맞춰져요'); rlDraw(x); } catch (e) { /* 토스트 */ }
     };
   };
-  $('#rl-poll').onclick = async () => { const r = await api('/api/relay/poll', {}); toast(r.received ? `휴대폰에서 ${r.received}개를 받았어요 ✓` : '새로 온 건 없어요'); rlDraw(); };
+  $('#rl-poll').onclick = async () => { const r = await api('/api/relay/poll', {}); toast(r.received ? `휴대폰에서 ${r.received}개를 받았어요` : '새로 온 건 없어요'); rlDraw(); };
   $('#rl-new').onclick = async () => { if (!confirmBox('새 QR을 만들면 지금 연결된 휴대폰은 끊겨요. 다시 찍어야 해요. 계속할까요?')) return; rlDraw(await api('/api/relay/pair', { new: true })); toast('새 QR을 만들었어요'); };
   $('#rl-off').onclick = async () => { if (!confirmBox('휴대폰 연결을 끊을까요?')) return; await api('/api/relay/unpair', {}); toast('연결을 끊었어요'); rlDraw(); };
   rlDraw();
-  // 💬 아이디어 · 오류 보내기
+  // 아이디어 · 오류 보내기
   $('#fb-preview').onclick = async e => {
     e.preventDefault();
     const box = $('#fb-out');
@@ -2489,7 +2441,7 @@ async function viewSettings(section) {
     try {
       await api('/api/feedback/send', { kind: ($('input[name=fb_kind]:checked') || {}).value || 'other', message: $('#fb-msg').value,
         email: $('#fb-email').value, diag: $('#fb-diag').checked }, { silent: true });
-      r.innerHTML = '<span class="ok-text">✓ 보냈어요. 고맙습니다!</span>'; $('#fb-msg').value = ''; clearDirty($('#fb-msg')); toast('보냈어요. 답장은 메일로 드릴게요 ✓');
+      r.innerHTML = '<span class="ok-text">보냈어요. 고맙습니다</span>'; $('#fb-msg').value = ''; clearDirty($('#fb-msg')); toast('보냈어요. 답장은 메일로 드릴게요');
     } catch (err) { r.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
     btn.disabled = false;
   };
@@ -2504,7 +2456,7 @@ async function viewSettings(section) {
   $('#g-test').onclick = async () => {
     await api('/api/settings', { sheets_url: $('#sheets_url').value.trim() });
     $('#g-test-r').textContent = '확인 중…';
-    try { const r = await api('/api/sheets/test', {}, { silent: true }); $('#g-test-r').innerHTML = `<span class="ok-text">✓ 연결됨</span> <a href="${esc(r.url)}" target="_blank">시트 열기</a>`; }
+    try { const r = await api('/api/sheets/test', {}, { silent: true }); $('#g-test-r').innerHTML = `<span class="ok-text">연결됨</span> <a href="${esc(r.url)}" target="_blank">시트 열기</a>`; }
     catch (e) { $('#g-test-r').innerHTML = `<span class="bad-text">${esc(e.message)}</span>`; }
   };
   $('#g-sync').onclick = async () => { await save(); const r = await api('/api/export/sheets', {}); toast(`구글시트에 ${r.sheets}개 시트를 반영했습니다`); renderGoogle(); };
@@ -2578,10 +2530,10 @@ async function viewSettings(section) {
 async function renderPairing() {
   const box = $('#qr-box'); if (!box) return;
   const p = await api('/api/phone/pairing', undefined, { silent: true }).catch(() => null);
-  if (!p || !p.ready) { box.innerHTML = '<div class="warn" style="text-align:left">먼저 <b>💾 백업·업데이트 → 구글시트·드라이브</b>를 연결하세요. 연결하면 여기에 QR이 나타나요.</div>'; return; }
+  if (!p || !p.ready) { box.innerHTML = '<div class="warn" style="text-align:left">먼저 <b>백업·업데이트 → 구글시트·드라이브</b>를 연결하세요. 연결하면 여기에 QR이 나타나요.</div>'; return; }
   const qr = qrcode(0, 'M'); qr.addData(p.payload); qr.make();
-  box.innerHTML = `<div style="background:#fff;display:inline-block;padding:10px;border-radius:10px">${qr.createSvgTag({ cellSize: 5, margin: 2 })}</div>
-    <div class="small muted" style="margin-top:6px">휴대폰 '쓰담' 앱 → 컴퓨터 연결 → QR 찍기</div>`;
+  box.innerHTML = `<div style="background:#fff;display:inline-block;padding:12px;border-radius:10px">${qr.createSvgTag({ cellSize: 5, margin: 2 })}</div>
+    <div class="small muted" style="margin-top:8px">휴대폰 '쓰담' 앱 → 컴퓨터 연결 → QR 찍기</div>`;
 }
 
 async function renderGoogle() {
@@ -2638,7 +2590,7 @@ async function renderBackups() {
   const box = $('#bk-list'); if (!box) return;
   const d = await api('/api/backups', undefined, { silent: true }).catch(e => ({ local: [], drive: [], drive_error: e.message }));
   const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.round(n / 1024) + 'KB';
-  const row = (kind, id, name, time, size) => `<tr><td>${kind === 'drive' ? '<span class="badge blue">드라이브</span>' : '<span class="badge">이 컴퓨터</span>'}</td>
+  const row = (kind, id, name, time, size) => `<tr><td>${kind === 'drive' ? '<span class="badge">드라이브</span>' : '<span class="badge">이 컴퓨터</span>'}</td>
     <td>${esc(time)}</td><td class="muted">${esc(name)}</td><td class="num">${kb(size)}</td><td class="right"><button class="sm bk-go" data-kind="${kind}" data-id="${esc(id)}" data-name="${esc(name)}">복원</button></td></tr>`;
   const rows = d.drive.slice(0, 10).map(f => row('drive', f.id, f.name, (f.time || '').replace('T', ' ').slice(0, 16), f.size))
     .concat(d.local.slice(0, 10).map(f => row('local', f.name, f.name, f.time, f.size)));
@@ -2693,7 +2645,7 @@ async function whisperBanner(el) {
   const dl = m.download && m.download.status === 'downloading' ? m.download : null;
   const pct = dl ? Math.floor(dl.done / dl.total * 100) : 0;
   el.innerHTML = `<div class="card" style="border-color:var(--accent);margin-bottom:16px">
-    <div class="section-title"><h2>🎙 받아쓰기 모델 설치 (처음 한 번)</h2>
+    <div class="section-title"><h2>받아쓰기 모델 설치 (처음 한 번)</h2>
       ${dl ? `<span class="small"><div class="bar" style="width:200px;display:inline-flex"><div class="b1" style="width:${pct}%"></div></div> ${pct}% 내려받는 중</span>`
            : `<button class="primary" id="wb-go">지금 내려받기 (550MB)</button>`}</div>
     <p class="muted small" style="margin:0">녹음을 <b>이 컴퓨터 안에서</b> 글자로 바꾸는 Whisper 모델입니다. 받아 둔 뒤에는 인터넷·API 키·비용 없이 동작하고, 이 방식으로 받아쓸 때는 녹음을 밖으로 보내지 않습니다.
@@ -2738,14 +2690,14 @@ async function renderSources() {
   const mac = (state.settings || {}).platform !== 'win' && (state.settings || {}).platform !== 'other';
   box.innerHTML = (mac ? `
     <div class="source">
-      <div class="source-head"><h3>① 음성메모 자동 가져오기 <span class="badge blue">가장 편함</span> ${vmState}</h3>
+      <div class="source-head"><h3>① 음성메모 자동 가져오기 <span class="badge">가장 편함</span> ${vmState}</h3>
         <label class="switch"><input type="checkbox" id="vm-on" ${vm.enabled ? 'checked' : ''}> 사용</label></div>
       <p>아이폰 <b>음성메모</b>로 녹음만 하면 끝. 저장·공유·파일 이름 정하기가 필요 없습니다. iCloud로 이 맥에 넘어온 녹음을 자동으로 가져옵니다.
         아이폰이 이미 받아쓴 글이 있으면 그대로 써서 받아쓰기를 건너뛰어요.</p>
       ${vm.enabled && vm.access === 'no_permission' ? `<div class="warn">맥이 음성메모 보관함을 막고 있습니다. <b>시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한</b>에서 목록 아래 <b>＋</b> 버튼 → <b>응용 프로그램</b> → <b>${esc(appName)}</b>을 골라 추가하고 스위치를 켜 주세요. (맥은 처음엔 목록에 보이지 않아 직접 추가해야 해요) 켠 뒤 쓰담을 ⌘Q로 껐다 켜야 적용됩니다.
-        <div style="margin-top:6px"><button class="sm" id="vm-perm">설정 화면 열기</button></div></div>` : ''}
+        <div style="margin-top:8px"><button class="sm" id="vm-perm">설정 화면 열기</button></div></div>` : ''}
       ${vm.enabled && vm.access === 'not_found' ? `<div class="warn">이 맥에서 음성메모 보관함을 찾지 못했습니다. 맥의 <b>음성 메모</b> 앱을 한 번 열고, 아이폰과 맥 모두 <b>설정 → [내 이름] → iCloud → 음성 메모</b>가 켜져 있는지 확인하세요.</div>` : ''}
-      ${vm.enabled ? `<div class="row" style="margin-top:10px">
+      ${vm.enabled ? `<div class="row" style="margin-top:12px">
         <label class="field"><span>이 시각 이후 녹음만</span><input type="datetime-local" id="vm-since" value="${esc((vm.since || '').replace(' ', 'T'))}"></label>
         <label class="field"><span>제목에 이 단어가 있는 것만 (비우면 전부)</span><input id="vm-kw" value="${esc(vm.keyword)}" placeholder="예: 수업"></label>
         <button class="shrink" id="vm-save">적용</button></div>
@@ -2756,11 +2708,11 @@ async function renderSources() {
         <li>위 <b>사용</b> 체크 → <b>전체 디스크 접근 권한</b> 화면에서 <b>＋</b> 눌러 <b>쓰담</b> 추가·켜기 → 쓰담 다시 실행</li><li>쓰담 앱으로 녹음하면 이 권한 없이도 자동으로 넘어와요 (음성메모 앱을 쓸 때만 필요)</li></ol></details>
     </div>
     <div class="source">
-      <div class="source-head"><h3>② 메모 앱 받아쓰기 <span class="badge green">AI 키 없이 무료</span> ${nt.enabled ? '<span class="badge green">작동 중</span>' : ''}</h3>
+      <div class="source-head"><h3>② 메모 앱 받아쓰기 <span class="badge">AI 키 없이 무료</span> ${nt.enabled ? '<span class="badge green">작동 중</span>' : ''}</h3>
         <label class="switch"><input type="checkbox" id="nt-on" ${nt.enabled ? 'checked' : ''}> 사용</label></div>
-      <p>아이폰 <b>메모</b> 앱의 <b>'${esc(nt.folder)}'</b> 폴더에 메모를 만들고 키보드의 <b>🎤 마이크</b>로 말하면 아이폰이 바로 글자로 바꿉니다.
+      <p>아이폰 <b>메모</b> 앱의 <b>'${esc(nt.folder)}'</b> 폴더에 메모를 만들고 키보드의 <b>마이크</b>로 말하면 아이폰이 바로 글자로 바꿉니다.
         그 메모를 자동으로 가져와 학생별로 나눕니다. 같은 메모에 이어서 말하면 <b>덧붙인 부분만</b> 새 기록으로 들어옵니다.</p>
-      <div class="row" style="margin-top:10px"><label class="field"><span>메모 폴더 이름</span><input id="nt-folder" value="${esc(nt.folder)}"></label>
+      <div class="row" style="margin-top:12px"><label class="field"><span>메모 폴더 이름</span><input id="nt-folder" value="${esc(nt.folder)}"></label>
         <button class="shrink" id="nt-save">적용</button><span class="muted small">지금까지 ${nt.count}개 가져옴 · 마지막 수정 5분 뒤에 가져옴 (받아쓰는 중 보호)</span></div>
       <details style="margin-top:8px"><summary class="small">처음 설정 방법</summary><ol class="small">
         <li>아이폰·맥 모두 <b>iCloud → 메모</b> 켜기 (보통 켜져 있음)</li>
@@ -2770,7 +2722,7 @@ async function renderSources() {
     </div>
 ` : '<p class="muted small">아이폰 기본 음성메모·메모 앱 자동 가져오기는 맥에서만 됩니다. 윈도우에서는 위 <b>휴대폰 연결 — QR 한 번</b>으로 쓰담 앱의 녹음·한 줄 메모를 받으세요.</p>') + `
     <div class="source">
-      <div class="source-head"><h3>AirDrop · 퀵 셰어로 받기 <span class="badge blue">맥·윈도우</span> ${src.downloads.enabled ? '<span class="badge green">작동 중</span>' : ''}</h3>
+      <div class="source-head"><h3>AirDrop · 퀵 셰어로 받기 <span class="badge">맥·윈도우</span> ${src.downloads.enabled ? '<span class="badge green">작동 중</span>' : ''}</h3>
         <label class="switch"><input type="checkbox" id="dl-on" ${src.downloads.enabled ? 'checked' : ''}> 사용</label></div>
       <p>휴대폰 쓰담 앱에서 <b>보내기 → AirDrop</b>(맥)이나 <b>퀵 셰어</b>(갤럭시 → 윈도우)로 보내면 <b>다운로드</b> 폴더에 들어온 <b>‘쓰담 …’ 파일</b>을 자동으로 가져옵니다. 맥에서는 AirDrop으로 받은 음성메모도 가져와요.
         다운로드 폴더의 다른 파일은 건드리지 않고, 원본은 그대로 남겨 둡니다. <span class="muted small">(지금까지 ${src.downloads.count}개)</span></p>
@@ -2829,7 +2781,7 @@ async function checkPlusRenew() {
     const key = 'plus-renew-hide-' + today();
     try { if (localStorage.getItem(key)) return; } catch (e) { /* */ }
     const end = new Date(u.endsAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
-    b.innerHTML = `<b>💜 쓰담 플러스가 ${u.daysToEnd ? u.daysToEnd + '일 뒤' : '오늘'}(${end}) 끝나요</b> 이용 기간이 끝나도 기존 무료 기능은 계속 쓸 수 있어요.
+    b.innerHTML = `<b>쓰담 플러스가 ${u.daysToEnd ? u.daysToEnd + '일 뒤' : '오늘'}(${end}) 끝나요</b> 이용 기간이 끝나도 기존 무료 기능은 계속 쓸 수 있어요.
       <a class="btn sm primary" href="https://apps.seoriarts.com/sseudam/plus" target="_blank">구독·결제 관리 ↗</a> <button class="sm ghost" id="pb-x">닫기</button>`;
     b.classList.remove('hidden');
     $('#pb-x').onclick = () => { b.classList.add('hidden'); try { localStorage.setItem(key, '1'); } catch (e) { /* */ } };
@@ -2856,21 +2808,21 @@ async function checkUpdateBanner() {
     $('#ver-badge').textContent = 'v' + v.version;
     if (v.just_updated) {
       const j = v.just_updated, b0 = $('#update-banner');
-      b0.innerHTML = `<b>${j.app ? '쓰담 앱이 새 버전으로 바뀌었어요 ✨' : `쓰담이 ${esc(j.from)} → ${esc(j.to)}으로 업데이트됐어요 ✨`}</b>
+      b0.innerHTML = `<b>${j.app ? '쓰담 앱이 새 버전으로 바뀌었어요' : `쓰담이 ${esc(j.from)} → ${esc(j.to)}으로 업데이트됐어요`}</b>
         ${j.url ? `<a href="${esc(j.url)}" target="_blank" rel="noopener">무엇이 바뀌었나요?</a>` : ''}
         ${settingsTabsIn(j.notes).map(t => `<button class="sm primary ub-tab" data-t="${t}">${SET_TAB[t]} 설정 열기</button>`).join(' ')} <button class="sm ghost" id="ub-x">닫기</button>
         ${j.notes ? `<div class="notes">${esc(j.notes)}</div>` : ''}`;
       b0.dataset.kind = 'done'; b0.classList.remove('hidden');
       $$('.ub-tab').forEach(x => x.onclick = () => { b0.classList.add('hidden'); openSettingsTab(x.dataset.t); });
       $('#ub-x').onclick = () => b0.classList.add('hidden');
-      toast(j.app ? '새 버전으로 업데이트됐어요 ✨' : `새 버전 ${j.to}으로 업데이트됐어요 ✨`);
+      toast(j.app ? '새 버전으로 업데이트됐어요' : `새 버전 ${j.to}으로 업데이트됐어요`);
       return;
     }
     const u = await api('/api/update/check', undefined, { silent: true });
     const b = $('#update-banner');
     if (!u.available && b.dataset.kind === 'avail') b.classList.add('hidden');   // 그 사이 새 버전이 깔렸으면 '새 버전 나옴' 알림은 내림
     if (v.shell_outdated && !u.available) {
-      b.innerHTML = `<b>새 쓰담 앱이 나왔어요 ✨</b> 키 없이 맥 안에서 학생을 나누는 AI가 들어 있어요. 기록은 그대로예요.
+      b.innerHTML = `<b>새 쓰담 앱이 나왔어요</b> 키 없이 맥 안에서 학생을 나누는 AI가 들어 있어요. 기록은 그대로예요.
         <button class="sm primary" id="ub-app">지금 바꾸기</button> <button class="sm ghost" id="ub-x">나중에</button>`;
       b.classList.remove('hidden');
       $('#ub-x').onclick = () => b.classList.add('hidden');
@@ -2898,8 +2850,8 @@ async function viewPrompts() {
     <div class="info-box" style="margin-bottom:16px"><b>가장 쉬운 방법</b>
       <ol><li>아래 <b>①</b>로 Gemini 'Gem'(또는 ChatGPT 'GPT')을 한 번만 만들어 둡니다.</li>
         <li>학생 화면에서 <b>관찰기록 복사</b> → 개인을 알아볼 수 있는 정보 제거 후 복사 → Gem에서 초안을 받아 학생 화면 편집창에 붙여넣기.</li>
-        <li>설정 → 🧠 AI에서 <b>AI 없이</b>를 고르면, 녹음·학생 화면의 AI 버튼을 누를 때 명단·기록이 이미 채워진 프롬프트가 자동으로 나와요.</li></ol>
-      <p class="small muted" style="margin:6px 0 0">아래 문구의 <b>[대괄호]</b> 부분만 실제 내용으로 바꾸면 됩니다. 설정의 바이트 한도·추가 지침이 반영되어 있습니다.</p></div>
+        <li>설정 → AI에서 <b>AI 없이</b>를 고르면, 녹음·학생 화면의 AI 버튼을 누를 때 명단·기록이 이미 채워진 프롬프트가 자동으로 나와요.</li></ol>
+      <p class="small muted" style="margin:8px 0 0">아래 문구의 <b>[대괄호]</b> 부분만 실제 내용으로 바꾸면 됩니다. 설정의 바이트 한도·추가 지침이 반영되어 있습니다.</p></div>
     ${d.templates.map((t, i) => `<div class="card">
       <div class="section-title"><h2>${esc(t.title)}</h2><button class="primary sm p-copy" data-i="${i}">프롬프트 복사</button></div>
       <p class="muted small" style="margin-top:-4px">${esc(t.when)}</p>
@@ -2994,7 +2946,7 @@ function askProfile(s) {
     $('#ap-skip', box).onclick = async () => { await api('/api/settings', { profile_asked: '1' }); closeModal(); };
     $('#ap-save', box).onclick = async () => {
       await api('/api/settings', Object.assign(readProfile(box, 'ap-'), { profile_asked: '1' }));   // 저장하면 서버가 바로 한 번 보냄
-      closeModal(); toast('고맙습니다 ✓'); updateModeBadge();
+      closeModal(); toast('고맙습니다'); updateModeBadge();
     };
   });
 }
@@ -3053,9 +3005,9 @@ function showOnboarding(s) {
   const st = { step: 1, profile: null, v: { subjOn: true, subj: s.teacher_subject || '' } };
   const kindNow = () => obOrgKind(st.profile ? st.profile.org_type : s.org_type);
   const steps = {
-    1: () => `<h2>👋 쓰담에 오신 것을 환영합니다</h2><p style="margin:-4px 0 8px;color:var(--accent);font-weight:600">말로 담고, 글로 씁니다</p>
+    1: () => `<h2>쓰담에 오신 것을 환영합니다</h2><p style="margin:-4px 0 8px;color:var(--accent);font-weight:600">말로 담고, 글로 씁니다</p>
       <p class="muted">수업·상담 중 말로 남긴 관찰을 학생별로 모아, 학기말 세특·행동특성·창체 초안을 빠르게 만드는 도구입니다. 몇 가지만 정하면 바로 시작할 수 있어요.</p>
-      <h3 style="margin:14px 0 4px">선생님 정보 <span class="small muted">(모두 선택 · 비워 두고 넘어가도 돼요)</span></h3>
+      <h3 style="margin:16px 0 4px">선생님 정보 <span class="small muted">(모두 선택 · 비워 두고 넘어가도 돼요)</span></h3>
       ${profileFields(Object.assign({}, s, st.profile || {}), 'ob-')}`,
     2: () => {
       const kind = kindNow(), v = st.v;
@@ -3072,12 +3024,12 @@ function showOnboarding(s) {
       <div class="source"><label class="check"><input type="checkbox" id="ob-club-on" ${v.clubOn ? 'checked' : ''}> <b>동아리</b> — 동아리활동 특기사항</label>
         <div class="row" style="margin-top:8px"><label class="field"><span>동아리 이름</span><input id="ob-club" value="${esc(v.club || '')}" placeholder="예: 로봇탐구반"></label><span></span></div></div>`;
     },
-    3: () => `<h2>✨ 한 번에 준비할게요</h2>
+    3: () => `<h2>한 번에 준비할게요</h2>
       <p class="muted">아래 버튼 하나면 끝이에요. 받는 동안 바로 쓰기 시작해도 되고, 다 받으면 알아서 켜져요.</p>
       <div class="source" style="line-height:1.9">
-        ✓ <b>받아쓰기</b> — 녹음을 이 컴퓨터 안에서 글자로 바꿔요 (받는 파일 550MB)<br>
-        ✓ <b>학생별로 나누기</b> — <span id="ob-ai-pick">확인하는 중…</span><br>
-        ✓ <b>자동 업데이트</b> — 새 버전이 나오면 쉬는 틈에 알아서
+        ${ic('check')} <b>받아쓰기</b> — 녹음을 이 컴퓨터 안에서 글자로 바꿔요 (받는 파일 550MB)<br>
+        ${ic('check')} <b>학생별로 나누기</b> — <span id="ob-ai-pick">확인하는 중…</span><br>
+        ${ic('check')} <b>자동 업데이트</b> — 새 버전이 나오면 쉬는 틈에 알아서
       </div>
       <p class="help">세특 초안은 플러스에서 바로 만들거나, 무료로 프롬프트를 복사해 외부에서 작성한 뒤 결과를 붙여넣어 저장해요.</p>`,
   };
@@ -3091,9 +3043,9 @@ function showOnboarding(s) {
     }
   };
   const render = () => {
-    modal(`<div class="small muted" style="margin-bottom:6px">${st.step} / 3</div>${steps[st.step]()}
+    modal(`<div class="small muted" style="margin-bottom:8px">${st.step} / 3</div>${steps[st.step]()}
       <div class="modal-actions">${st.step > 1 ? '<button id="ob-back">이전</button>' : '<button id="ob-skip" class="ghost">건너뛰기</button>'}
-        <button class="primary" id="ob-next">${st.step === 3 ? '✨ 한 번에 준비하기' : '다음'}</button></div>`, box => {
+        <button class="primary" id="ob-next">${st.step === 3 ? '한 번에 준비하기' : '다음'}</button></div>`, box => {
       if (st.step === 1) bindProfile(box, 'ob-');
       if (st.step === 2) {
         // 칸에 적기 시작하면 그 줄의 체크가 저절로 켜진다 — 적어 놓고 체크를 놓쳐 버려지는 일이 없게
@@ -3138,7 +3090,7 @@ function showOnboarding(s) {
             try { await api('/api/ai/choose', { choice: c }, { silent: true }); pick = c; break; } catch (e) { /* 다음 후보 */ }
           }
           closeModal(); updateModeBadge();
-          toast(`준비됐어요! ${st.make.length > 1 ? '학급마다 ' : ''}${whoWord(st.kind || '교과')} 명단을 붙여넣어 주세요 ✨`);
+          toast(`준비됐어요. ${st.make.length > 1 ? '학급마다 ' : ''}${whoWord(st.kind || '교과')} 명단을 붙여넣어 주세요`);
           await loadClasses();
           // 맨 먼저 적은 학급(교과 → 담임 → 동아리 순)으로 — 목록 정렬 순서와 상관없이
           const first = state.classes.find(c => c.id === firstId) || state.classes[0];
@@ -3210,7 +3162,7 @@ async function renderTextSync() {
   const on = st.state !== '꺼짐';
   const last = st.last ? new Date(st.last * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
   const badge = st.state === '정상' ? '<span class="badge green">작동 중</span>' : st.state === '오류' ? '<span class="badge red">오류</span>' : '';
-  box.innerHTML = `<div class="source-head"><h3>휴대폰과 기록 맞추기 <span class="badge blue">글만 · 녹음 제외</span> ${badge}</h3>
+  box.innerHTML = `<div class="source-head"><h3>휴대폰과 기록 맞추기 <span class="badge">글만 · 녹음 제외</span> ${badge}</h3>
       <label class="switch"><input type="checkbox" id="ts-on" ${on ? 'checked' : ''}> 사용</label></div>
     <p>같은 Apple ID의 아이폰·아이패드 쓰담과 <b>학급·학생 명단·학생별 기록·초안</b>을 주고받습니다. 맥에서 정리하면 폰에서도 보이고, 폰에서 고친 것도 맥에 들어와요. 녹음 파일은 오가지 않아요.</p>
     <p class="muted small">${st.state === 'iCloud 쓰담 폴더 없음' ? '아이폰에 쓰담 앱을 설치하고 한 번 열면 iCloud 폴더가 생겨요.' :
